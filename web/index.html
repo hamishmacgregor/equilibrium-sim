@@ -4,9 +4,61 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Equilibrium Simulator</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <h1>Equilibrium Simulator</h1>
-  <p>Coming soon: a particle simulation of the reversible reaction A + B ⇌ C.</p>
+  <header>
+    <h1>Equilibrium Simulator</h1>
+    <p class="equation">A + B ⇌ C</p>
+  </header>
+
+  <main class="layout">
+    <section class="box-panel" aria-label="Reaction container">
+      <canvas id="box" role="img" aria-label="Particles of A, B and C moving in a container"></canvas>
+      <ul class="legend" id="legend"></ul>
+    </section>
+
+    <aside class="controls" aria-label="Controls">
+      <div class="control">
+        <label for="temperature">Temperature</label>
+        <input type="range" id="temperature" min="300" max="600" step="5" value="450">
+        <output id="temperature-out" for="temperature"></output>
+      </div>
+
+      <div class="control">
+        <label for="box-size">Container size</label>
+        <div class="range-ends"><span>small</span><span>large</span></div>
+        <input type="range" id="box-size" min="50" max="200" step="1" value="100">
+      </div>
+
+      <div class="control">
+        <span class="control-title">Particles</span>
+        <table class="species-table" id="species-table">
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="control buttons">
+        <button type="button" id="pause">Pause</button>
+        <button type="button" id="reset">Reset</button>
+        <label class="speed">Speed
+          <select id="speed">
+            <option value="0.25">¼×</option>
+            <option value="0.5">½×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Classic scripts (not modules) so the page also works when opened straight from disk.
+       Order matters: physics first, then interface. -->
+  <script src="js/reactions.js"></script>
+  <script src="js/thermo.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>

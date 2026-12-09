@@ -54,12 +54,18 @@ quadratic in the tests.
 ### 3.2 Particle motion: `particles.js`
 - Ballistic motion, elastic collisions with walls and between particles. A uniform grid
   keeps collision detection fast enough for ~200–600 particles.
-- **Kept dilute**: collision radii are small (0.5–0.9 units) so that particles cover
-  under ~5 % of the box area. Otherwise collision rates drift from ideal-gas theory.
-  Dots are *drawn* larger than their collision radius so they are easy to see.
-- **Thermostat**: the box is held at the slider temperature. Gently rescaling velocities
-  toward the target T keeps the speed distribution correct for that temperature
-  (Maxwell–Boltzmann), even while reactions remove fast pairs.
+- Contacts are found by solving for the exact time of contact within each substep, so
+  fast particles cannot pass through each other.
+- **Kept dilute**: collision radii are currently small (0.25–0.45 units, ≤ 2.6 % of the area
+  in the smallest box). Dots are *drawn* larger than their collision radius.
+- **Thermostat: thermal walls.** A particle hitting a wall leaves with a fresh velocity drawn
+  from the wall temperature. This gives an exact 2D Maxwell–Boltzmann distribution, and the
+  wall colour shows the temperature.
+- **Measured (M2):** the A–B collision rate matches 2D theory × the dense-gas contact factor
+  g(σ) = (1 − 7η/16)/(1 − η)² (Henderson), where η is the area fraction. The agreement is
+  within 0.3 % from η = 0.15 % up to 9.3 % (the excess at 9.3 % is +16.4 %). So bigger,
+  more visible collision radii are possible if k_r includes the same g(σ) factor
+  (open question 1).
 
 ### 3.3 Reactions: `kinetics.js`
 **Forward (A + B → C) happens on real collisions.** An A–B collision reacts if its
@@ -91,8 +97,8 @@ is tuned for viewing (a few seconds). The *position* of equilibrium doesn't depe
 - Lengths are in sim units; the default box is 100 × 100. Masses are in sim units.
   Temperatures are real kelvin.
 - Energies are in J mol⁻¹, divided by R to use with T.
-- A single constant (to be defined in M2) converts kT/m into (sim length / sim time)².
-  It sets how fast dots move on screen and is chosen for readability.
+- `Particles.BOLTZMANN = 2` (sim energy per kelvin) converts temperature into speed. A
+  (mass 1) at 450 K has an rms speed of ≈ 42 units/s, crossing the default box in about 2 s.
 
 ### 3.5 Finite-size effects
 With ~100–300 particles, counts fluctuate around the theory line by roughly √N. That is a
@@ -178,13 +184,26 @@ equilibrium_sim/
 |---|---|---|
 | M0 | Scaffold: git, uv, README, licence, GitHub repo | ✅ |
 | M1 | Thermo core: `reactions.js`, `thermo.js` + tests | ✅ Kc(T) matches 2D stat-mech and van 't Hoff checks; solver matches the closed form; Le Chatelier directions correct for both presets |
-| M2 | Particle box: motion, collisions, thermostat, box-size slider | ~500 dots at 60 fps; measured mean KE = kT per particle; speed distribution matches 2D Maxwell–Boltzmann |
+| M2 | Particle box: motion, collisions, thermostat, box-size slider | ✅ Tests pass: energy and momentum conservation, no tunnelling, thermostat, 2D Maxwell–Boltzmann speeds, collision rate matches theory |
 | M3 | Reactions: collision-triggered forward, spontaneous reverse, add/remove buttons, exo/endo switch | Particle totals conserved exactly; measured A–B reaction rate matches k_f(T) |
 | M4 | Graphs, equilibrium bar, shift indicator, theory line | All displays live; markers at each user change |
 | M5 | Validation | Headless runs over a (T, area, preset, start) grid: time-averaged counts within statistical error of theory (JS, and independently in Python) |
 | M6 | Polish and ship | Plain-language note, accessibility and colour-blind pass, README screenshots, Pages live |
 
-## 8. Decisions
+## 8. Open questions (raised in M2)
+
+1. **Visual overlap vs ideal gas.** Dots are drawn ~5× their collision size, so they often
+   overlap without bouncing. Option: enlarge the collision radii toward the drawn size and
+   include Henderson's g(σ) in k_r, which keeps the equilibrium exact (validated above).
+2. **Slow endothermic forward reaction.** Requiring Ea > ΔE0 (≈ 27.5 kJ mol⁻¹) means only
+   ~1 in 10⁴ A–B collisions reacts at 450 K, so equilibrium would take minutes. Options:
+   - (a) energy for the endothermic step comes from the surroundings (walls), so Ea can be
+     low. This matches the GCSE wording "takes in energy from the surroundings", but
+     departs from the "Ea > ΔH" energy-profile picture;
+   - (b) keep a realistic Ea and accept slowness;
+   - (c) use a smaller ΔH for the endothermic preset (weaker temperature effect).
+
+## 9. Decisions
 
 - Audience: **GCSE**. No maths in the default UI; an advanced toggle comes later.
 - Reaction: **toy A + B ⇌ C** in 2D, collision-driven forward and spontaneous reverse.

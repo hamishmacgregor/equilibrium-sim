@@ -16,13 +16,14 @@
   "use strict";
 
   const species = [
-    { id: "A", name: "A", nu: -1, mass: 1, radius: 0.5, colour: "#3b6fd4" },
-    { id: "B", name: "B", nu: -1, mass: 3, radius: 0.7, colour: "#e0a030" },
-    { id: "C", name: "C", nu: 1, mass: 4, radius: 0.9, colour: "#2e9e5b" },
+    { id: "A", name: "A", nu: -1, mass: 1, radius: 0.25, drawRadius: 4, colour: "#0072B2" },
+    { id: "B", name: "B", nu: -1, mass: 3, radius: 0.35, drawRadius: 5, colour: "#E69F00" },
+    { id: "C", name: "C", nu: 1, mass: 4, radius: 0.45, drawRadius: 6.5, colour: "#009E73" },
   ];
-  // Colours are placeholders; the final palette is checked for colour-blind safety in M2.
-  // Radii are COLLISION radii, kept small so the gas stays dilute (ideal);
-  // dots may be drawn larger on screen.
+  // radius:     COLLISION radius (sim units). Kept small so the gas stays dilute (ideal):
+  //             100 A + 100 B (or 100 C) cover under 2.6 % of even the smallest box.
+  // drawRadius: on-screen radius in CSS pixels (for a 600 px canvas), for visibility only.
+  // colour:     Okabe–Ito palette (colour-blind safe); size differs too, as a second cue.
 
   // Shared reference point: at TRef both versions give the same Kc, then diverge
   // in opposite directions as temperature changes.

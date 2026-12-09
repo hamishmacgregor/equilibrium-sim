@@ -1,0 +1,123 @@
+// Wiring and animation loop: creates the simulation, connects the controls, and draws
+// the container every frame.
+(function () {
+  "use strict";
+
+  const DEFAULTS = {
+    reaction: Reactions.exothermic,
+    temperatureK: 450,
+    boxSide: 100, // sim units (area 10 000)
+    startCounts: [100, 100, 0], // A, B, C
+  };
+  const MAX_BOX_SIDE = 200; // the largest box fills the canvas
+  const REFERENCE_CANVAS_PX = 600; // drawRadius values are for a canvas this wide
+  const MAX_FRAME_DT = 1 / 30; // don't jump ahead after a pause in the browser (e.g. hidden tab)
+
+  const reaction = DEFAULTS.reaction;
+  const species = reaction.species;
+  let sim;
+  let paused = false;
+  let speed = 1;
+
+  function newSimulation() {
+    sim = Particles.create({
+      species,
+      side: DEFAULTS.boxSide,
+      temperature: DEFAULTS.temperatureK,
+      seed: (Math.random() * 2 ** 32) >>> 0,
+    });
+    DEFAULTS.startCounts.forEach((n, k) => Particles.add(sim, k, n));
+  }
+
+  // ---------- drawing ----------
+
+  const canvas = document.getElementById("box");
+  const ctx = canvas.getContext("2d");
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const cssSize = canvas.clientWidth;
+    canvas.width = Math.round(cssSize * dpr);
+    canvas.height = Math.round(cssSize * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // Wall colour shows the temperature: cool blue at 300 K → warm red at 600 K.
+  function wallColour(T) {
+    const f = Math.min(1, Math.max(0, (T - 300) / 300));
+    const cool = [74, 144, 217];
+    const warm = [217, 83, 79];
+    const c = cool.map((v, i) => Math.round(v + f * (warm[i] - v)));
+    return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+  }
+
+  function draw() {
+    const size = canvas.clientWidth;
+    const margin = 8;
+    const pxPerUnit = (size - 2 * margin) / MAX_BOX_SIDE;
+    const boxPx = sim.side * pxPerUnit;
+    const x0 = (size - boxPx) / 2; // box centred in the canvas
+    const y0 = (size - boxPx) / 2;
+    const dotScale = size / REFERENCE_CANVAS_PX;
+
+    ctx.clearRect(0, 0, size, size);
+
+    // Container
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x0, y0, boxPx, boxPx);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = wallColour(sim.temperature);
+    ctx.strokeRect(x0 - 2, y0 - 2, boxPx + 4, boxPx + 4);
+
+    // Particles, drawn one species at a time (fewer colour changes)
+    for (let k = 0; k < species.length; k++) {
+      ctx.fillStyle = species[k].colour;
+      const r = species[k].drawRadius * dotScale;
+      ctx.beginPath();
+      for (let i = 0; i < sim.n; i++) {
+        if (sim.kind[i] !== k) continue;
+        const px = x0 + sim.x[i] * pxPerUnit;
+        const py = y0 + (sim.side - sim.y[i]) * pxPerUnit; // y up
+        ctx.moveTo(px + r, py);
+        ctx.arc(px, py, r, 0, 2 * Math.PI);
+      }
+      ctx.fill();
+    }
+  }
+
+  // ---------- controls ----------
+
+  newSimulation();
+  const ui = Ui.init(species, {
+    onTemperature: (T) => Particles.setTemperature(sim, T),
+    onBoxSide: (side) => Particles.setSide(sim, side),
+    onAdd: (k, n) => Particles.add(sim, k, n),
+    onRemove: (k, n) => Particles.remove(sim, k, n),
+    onPauseToggle: () => (paused = !paused),
+    onReset: () => {
+      newSimulation();
+      paused = false;
+      speed = 1;
+      ui.setControls(DEFAULTS);
+    },
+    onSpeed: (x) => (speed = x),
+  });
+
+  // ---------- animation loop ----------
+
+  let lastTime = null;
+  function frame(now) {
+    const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_DT);
+    lastTime = now;
+    if (!paused && dt > 0) Particles.step(sim, dt * speed);
+    draw();
+    ui.update(Particles.counts(sim));
+    requestAnimationFrame(frame);
+  }
+
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas);
+  draw(); // show the starting state straight away, before the first animation frame
+  ui.update(Particles.counts(sim));
+  requestAnimationFrame(frame);
+})();
