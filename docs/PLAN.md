@@ -128,15 +128,25 @@ statistical error, plus a small finite-N correction for small boxes.
    - Add / remove buttons for A, B and C (±10 particles).
    - Exothermic / endothermic switch.
    - Pause / reset / speed.
-3. **Graphs.**
-   - **Line graph** of the number of A, B and C over time. A vertical marker shows each
-     time the user changed something, and a dashed line shows where equilibrium will end up.
-   - **Position-of-equilibrium bar:** a stacked bar of the current mix, with markers at
-     the predicted equilibrium mix.
-   - **"Which way is it shifting?" indicator:** "more C forming", "more A and B forming" or
-     "at equilibrium".
-   - Readouts: % converted to C, temperature, relative pressure, and forward and reverse
-     reaction counts, so students see the two rates become equal at equilibrium.
+3. **Graphs (M4).**
+   - **Line graph** of the number of A, B and C over the last 30 s. "Now" is at the right
+     edge, and each line is labelled at its end. Dashed lines show the predicted equilibrium
+     amounts, stepping when conditions change. Each user change gets a labelled marker
+     ("heated to 277 °C", "smaller box", "+10 A", "endothermic"). Hovering shows the values
+     at that moment. A "Show as numbers" table is the accessible twin.
+   - **Position-of-equilibrium bar:** "mostly A + B" … "mostly C". A dot shows where the
+     mixture is now and a dashed tick shows the predicted equilibrium. Position =
+     N_C / (N_C + N_limiting reactant).
+   - **Forward/reverse rate bar:** one track on a shared, auto-ranging scale, with the
+     forward rate marked above and the reverse rate below (reactions per second, averaged
+     over ~3 s). The markers meet at equilibrium.
+   - **Status line:** "Forward reaction faster: more C forming", "Reverse reaction faster:
+     more A and B forming", or "Rates equal: dynamic equilibrium". It is judged by the gap
+     between N_C and the prediction against the normal random spread (2σ), so it doesn't
+     flicker. This replaces the separate shift indicator.
+   - The exothermic/endothermic choice shows ΔH (kJ/mol) at the current temperature.
+   - Add 10 / Remove 10 buttons grey out at the limits: ≤ 300 of each species and ≤ 12 % of
+     the area covered. The container can't be squeezed past the area limit.
 4. **"What's real, what's simplified" note** in plain language: the equilibrium follows
    real physical laws for this pretend gas; time is sped up; the world is flat (2D).
 
@@ -198,7 +208,7 @@ equilibrium_sim/
 | M1 | Thermo core: `reactions.js`, `thermo.js` + tests | ✅ Kc(T) matches 2D stat-mech and van 't Hoff checks; solver matches the closed form; Le Chatelier directions correct for both presets |
 | M2 | Particle box: motion, collisions, thermostat, box-size slider | ✅ Tests pass: energy and momentum conservation, no tunnelling, thermostat, 2D Maxwell–Boltzmann speeds, collision rate matches theory |
 | M3 | Reactions: collision-triggered forward, spontaneous reverse, add/remove buttons, exo/endo switch | ✅ Totals and momentum conserved; at equilibrium forward rate = k_f = reverse rate; time-averaged ⟨C⟩ matches exact finite-N theory to ~1 % (both presets, T 300–600 K, smallest to largest box) |
-| M4 | Graphs, equilibrium bar, shift indicator, theory line | All displays live; markers at each user change |
+| M4 | Graphs, equilibrium bar, rate bar, theory line, limits | ✅ All displays live; markers at each user change; checked by screenshot |
 | M5 | Validation | Headless runs over a (T, area, preset, start) grid: time-averaged counts within statistical error of theory (JS, and independently in Python) |
 | M6 | Polish and ship | Plain-language note, accessibility and colour-blind pass, README screenshots, Pages live |
 

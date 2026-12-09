@@ -13,8 +13,8 @@ The reaction is deliberately a toy. The simulation and its theory both describe 
 reintroduce real substances (e.g. Haber): a 2D simulation can't reproduce their 3D thermodynamics.
 
 The audience is **GCSE** students and their teachers. The default UI uses plain language and
-shows no equations, K, Q or logarithms: just numbers of particles, "% converted to C",
-pressure and "shifting left/right". The maths is still computed internally and will be
+shows no equations, K, Q or logarithms: just numbers of particles, the position of
+equilibrium, forward/reverse rates, ΔH in kJ/mol, and "which way it's shifting". The maths is still computed internally and will be
 revealed later by an "advanced" toggle, so keep it in the code but out of the default view.
 
 **Students and teachers must be able to run it with zero setup**
@@ -59,7 +59,7 @@ web/                 The app. Deployable as-is (GitHub Pages serves this folder)
     thermo.js        2D Kc(T), ΔU/ΔH, equilibrium solver (theory line)
     kinetics.js      Collision-triggered forward, spontaneous reverse (detailed balance)
     particles.js     Particle motion, wall/particle collisions, thermostat, spatial grid
-    charts.js        Canvas time-series + equilibrium indicator
+    charts.js        Canvas line graph, position-of-equilibrium bar, forward/reverse rate bar
     ui.js            Sliders, buttons, readouts
     main.js          Wiring + animation loop
 tests/js/            Headless JS tests (node --test). Dev-only.
@@ -67,6 +67,13 @@ tools/               Python dev tooling (independent validation, plots)
 tests/py/            Python tests (pytest)
 docs/                Plan, physics notes, teacher notes
 ```
+
+## Limits
+
+The container may hold at most 300 of each species, with at most 12 % of its area
+covered (`MAX_PER_SPECIES`, `MAX_AREA_FRACTION` in main.js). Add buttons grey out at a
+limit, and the container can't be squeezed past it. Keep these limits if the contact
+factor or the particle sizes change.
 
 ## JavaScript conventions
 

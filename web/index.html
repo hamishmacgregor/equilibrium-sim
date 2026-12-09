@@ -13,7 +13,7 @@
   </header>
 
   <main class="layout">
-    <section class="box-panel" aria-label="Reaction container">
+    <section class="panel box-panel" aria-label="Reaction container">
       <canvas id="box" role="img" aria-label="Particles of A, B and C moving in a container"></canvas>
       <ul class="legend" id="legend"></ul>
       <p class="flash-key">
@@ -22,7 +22,7 @@
       </p>
     </section>
 
-    <aside class="controls" aria-label="Controls">
+    <aside class="panel controls" aria-label="Controls">
       <div class="control">
         <label for="temperature">Temperature</label>
         <input type="range" id="temperature" min="300" max="600" step="5" value="450">
@@ -33,12 +33,15 @@
         <label for="box-size">Container size</label>
         <div class="range-ends"><span>small</span><span>large</span></div>
         <input type="range" id="box-size" min="50" max="200" step="1" value="100">
+        <p class="hint" id="box-hint" hidden>The container is as full as it can get.</p>
       </div>
 
       <fieldset class="control" id="energy-choice">
         <legend class="control-title">Forward reaction (A + B → C)</legend>
-        <label><input type="radio" name="energy" value="exothermic" checked> gives out heat (exothermic)</label>
-        <label><input type="radio" name="energy" value="endothermic"> takes in heat (endothermic)</label>
+        <label><input type="radio" name="energy" value="exothermic" checked>
+          <span>gives out heat (exothermic)<br><span class="dh" id="dh-exothermic"></span></span></label>
+        <label><input type="radio" name="energy" value="endothermic">
+          <span>takes in heat (endothermic)<br><span class="dh" id="dh-endothermic"></span></span></label>
       </fieldset>
 
       <div class="control">
@@ -63,12 +66,40 @@
     </aside>
   </main>
 
+  <section class="graphs" aria-label="Graphs">
+    <div class="panel chart-panel">
+      <h2>Number of particles</h2>
+      <ul class="chart-legend" id="chart-legend"></ul>
+      <canvas id="time-chart" role="img" aria-label="Line graph of the number of A, B and C particles over time, with the predicted equilibrium amounts dashed"></canvas>
+      <details class="numbers">
+        <summary>Show as numbers</summary>
+        <table>
+          <thead><tr><th scope="col">Particle</th><th scope="col">Now</th><th scope="col">At equilibrium (predicted)</th></tr></thead>
+          <tbody id="numbers-body"></tbody>
+        </table>
+      </details>
+    </div>
+
+    <div class="side-charts">
+      <div class="panel">
+        <h2>Position of equilibrium</h2>
+        <canvas id="position-bar" role="img" aria-label="Where the mixture is now compared with where equilibrium lies"></canvas>
+      </div>
+      <div class="panel">
+        <h2>Forward and reverse reactions</h2>
+        <canvas id="rate-bar" role="img" aria-label="Forward and reverse reaction rates on a shared scale"></canvas>
+        <p class="status" id="shift-status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
   <!-- Classic scripts (not modules) so the page also works when opened straight from disk.
        Order matters: physics first, then interface. -->
   <script src="js/reactions.js"></script>
   <script src="js/thermo.js"></script>
   <script src="js/particles.js"></script>
   <script src="js/kinetics.js"></script>
+  <script src="js/charts.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

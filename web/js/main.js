@@ -1,5 +1,5 @@
 // Wiring and animation loop: creates the simulation, connects the controls, and draws
-// the container every frame.
+// the container and graphs every frame.
 (function () {
   "use strict";
 
@@ -9,10 +9,17 @@
     boxSide: 100, // sim units (area 10 000)
     startCounts: [100, 100, 0], // A, B, C
   };
+  // Limits on how full the container may get. Above ~12 % of the area covered, the
+  // dense-gas correction in kinetics.js is no longer validated.
+  const MAX_AREA_FRACTION = 0.12;
+  const MAX_PER_SPECIES = 300; // also keeps the simulation fast
+  const ADD_STEP = 10;
+
   const MAX_BOX_SIDE = 200; // the largest box fills the canvas
   const REFERENCE_CANVAS_PX = 600; // drawRadius values are for a canvas this wide
   const MAX_FRAME_DT = 1 / 30; // don't jump ahead after a pause in the browser (e.g. hidden tab)
   const FLASH_DURATION = 0.4; // sim seconds a reaction flash stays visible
+  const RATE_SMOOTHING = 3; // sim seconds: reaction rates are averaged over roughly this long
   const WARM = [217, 83, 79]; // heat given out
   const COOL = [74, 144, 217]; // heat taken in
 
@@ -20,8 +27,11 @@
   const species = reaction.species; // same species in both versions
   let sim;
   let kin;
+  let history;
+  let rates; // smoothed { forward, reverse, scaleMax, lastForward, lastReverse }
   let paused = false;
   let speed = 1;
+  let hoverX = null;
 
   function newSimulation() {
     sim = Particles.create({
@@ -33,27 +43,91 @@
     DEFAULTS.startCounts.forEach((n, k) => Particles.add(sim, k, n));
     reaction = DEFAULTS.reaction;
     kin = Kinetics.attach(sim, reaction);
+    history = Charts.createHistory({ windowSeconds: 30, sampleEvery: 0.1 });
+    rates = { forward: 0, reverse: 0, scaleMax: 5, lastForward: 0, lastReverse: 0 };
+  }
+
+  // ---------- limits ----------
+
+  function diskArea(k) {
+    return Math.PI * species[k].radius ** 2;
+  }
+  function occupiedArea() {
+    return Particles.areaFraction(sim) * sim.side * sim.side;
+  }
+  function canAdd(k, counts) {
+    return counts[k] + ADD_STEP <= MAX_PER_SPECIES && occupiedArea() + ADD_STEP * diskArea(k) <= MAX_AREA_FRACTION * sim.side ** 2;
+  }
+  function smallestAllowedSide() {
+    return Math.ceil(Math.sqrt(occupiedArea() / MAX_AREA_FRACTION));
+  }
+
+  // ---------- theory and derived quantities ----------
+
+  function predictedCounts(counts) {
+    return Thermo.equilibriumCounts(reaction, counts, sim.side * sim.side, sim.temperature).counts;
+  }
+
+  // Position of equilibrium, 0 = all A and B, 1 = as much C as the limiting reactant allows.
+  function position([a, b, c]) {
+    const denominator = c + Math.min(a, b);
+    return denominator > 0 ? c / denominator : 0;
+  }
+
+  // Plain-language direction, judged against the size of normal random fluctuations
+  // (at equilibrium, N_C wobbles by σ where 1/σ² ≈ 1/N_A + 1/N_B + 1/N_C).
+  function shiftStatus(counts, predicted) {
+    const inv = predicted.reduce((s, n) => s + (n > 0.5 ? 1 / n : 0), 0);
+    const sigma = inv > 0 ? 1 / Math.sqrt(inv) : 1;
+    const gap = counts[2] - predicted[2];
+    const threshold = Math.max(1.5, 2 * sigma);
+    if (gap < -threshold) return "Forward reaction faster: more C forming";
+    if (gap > threshold) return "Reverse reaction faster: more A and B forming";
+    return "Rates equal: dynamic equilibrium";
+  }
+
+  // Exponentially weighted rate estimates (reactions per sim second).
+  function updateRates(dt) {
+    const decay = Math.exp(-dt / RATE_SMOOTHING);
+    rates.forward = rates.forward * decay + (kin.forwardCount - rates.lastForward) / RATE_SMOOTHING;
+    rates.reverse = rates.reverse * decay + (kin.reverseCount - rates.lastReverse) / RATE_SMOOTHING;
+    rates.lastForward = kin.forwardCount;
+    rates.lastReverse = kin.reverseCount;
+    const target = Charts.niceCeil(1.3 * Math.max(rates.forward, rates.reverse, 1));
+    if (target > rates.scaleMax || target < rates.scaleMax / 2) rates.scaleMax = target;
+  }
+
+  // ---------- markers for user changes ----------
+
+  let markerBase = null; // { kind, value, lastTime }: value before the current change began
+  function markChange(kind, before, after, label) {
+    if (!markerBase || markerBase.kind !== kind || sim.time - markerBase.lastTime > 1) {
+      markerBase = { kind, value: before };
+    }
+    markerBase.lastTime = sim.time;
+    Charts.addMarker(history, sim.time, kind, label(markerBase.value, after));
   }
 
   // ---------- drawing ----------
 
-  const canvas = document.getElementById("box");
-  const ctx = canvas.getContext("2d");
+  const canvases = ["box", "time-chart", "position-bar", "rate-bar"].map((id) => document.getElementById(id));
+  const [boxCanvas, timeCanvas, positionCanvas, rateCanvas] = canvases;
+  const contexts = canvases.map((c) => c.getContext("2d"));
+  const [ctx, timeCtx, positionCtx, rateCtx] = contexts;
 
-  function resizeCanvas() {
+  function resizeCanvases() {
     const dpr = window.devicePixelRatio || 1;
-    const cssSize = canvas.clientWidth;
-    canvas.width = Math.round(cssSize * dpr);
-    canvas.height = Math.round(cssSize * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvases.forEach((c, i) => {
+      c.width = Math.round(c.clientWidth * dpr);
+      c.height = Math.round(c.clientHeight * dpr);
+      contexts[i].setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
   }
 
   // Wall colour shows the temperature: cool blue at 300 K → warm red at 600 K.
   function wallColour(T) {
     const f = Math.min(1, Math.max(0, (T - 300) / 300));
-    const cool = [74, 144, 217];
-    const warm = [217, 83, 79];
-    const c = cool.map((v, i) => Math.round(v + f * (warm[i] - v)));
+    const c = COOL.map((v, i) => Math.round(v + f * (WARM[i] - v)));
     return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
   }
 
@@ -63,8 +137,8 @@
     return (eventType === "forward") === (reaction.forwardIs === "exothermic");
   }
 
-  function draw() {
-    const size = canvas.clientWidth;
+  function drawBox() {
+    const size = boxCanvas.clientWidth;
     const margin = 8;
     const pxPerUnit = (size - 2 * margin) / MAX_BOX_SIDE;
     const boxPx = sim.side * pxPerUnit;
@@ -73,8 +147,6 @@
     const dotScale = size / REFERENCE_CANVAS_PX;
 
     ctx.clearRect(0, 0, size, size);
-
-    // Container
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(x0, y0, boxPx, boxPx);
     ctx.lineWidth = 4;
@@ -102,7 +174,7 @@
       const ev = kin.events[e];
       const age = sim.time - ev.time;
       if (age > FLASH_DURATION) break; // events are in time order
-      if (age < 0) continue; // (from before a reset)
+      if (age < 0) continue;
       const f = age / FLASH_DURATION;
       const [r, g, b] = givesOutHeat(ev.type) ? WARM : COOL;
       ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${1 - f})`;
@@ -112,17 +184,65 @@
     }
   }
 
+  function drawEverything() {
+    const counts = Particles.counts(sim);
+    const predicted = predictedCounts(counts);
+    Charts.record(history, sim.time, counts, predicted);
+
+    drawBox();
+    Charts.drawTimeSeries(timeCtx, timeCanvas.clientWidth, timeCanvas.clientHeight, history, species, sim.time, hoverX);
+    Charts.drawPositionBar(positionCtx, positionCanvas.clientWidth, positionCanvas.clientHeight, position(counts), position(predicted));
+    Charts.drawRateBar(rateCtx, rateCanvas.clientWidth, rateCanvas.clientHeight, rates.forward, rates.reverse, rates.scaleMax);
+
+    ui.setButtons(
+      species.map((_, k) => canAdd(k, counts)),
+      counts.map((c) => c > 0)
+    );
+    ui.setNumbers(counts, predicted);
+    ui.setStatus(shiftStatus(counts, predicted));
+  }
+
+  function showEnthalpies() {
+    ui.setEnthalpies({
+      exothermic: Thermo.enthalpyChange(Reactions.exothermic, sim.temperature) / 1000,
+      endothermic: Thermo.enthalpyChange(Reactions.endothermic, sim.temperature) / 1000,
+    });
+  }
+
   // ---------- controls ----------
 
+  const celsius = (T) => `${Math.round(T - 273.15)} °C`;
   newSimulation();
   const ui = Ui.init(species, {
-    onTemperature: (T) => Particles.setTemperature(sim, T),
-    onBoxSide: (side) => Particles.setSide(sim, side),
-    onAdd: (k, n) => Particles.add(sim, k, n),
-    onRemove: (k, n) => Particles.remove(sim, k, n),
+    onTemperature: (T) => {
+      markChange("temperature", sim.temperature, T, (from, to) => (to >= from ? `heated to ${celsius(to)}` : `cooled to ${celsius(to)}`));
+      Particles.setTemperature(sim, T);
+      showEnthalpies();
+    },
+    onBoxSide: (requested) => {
+      const side = Math.max(requested, smallestAllowedSide());
+      if (side !== sim.side) {
+        markChange("box", sim.side, side, (from, to) => (to >= from ? "bigger box" : "smaller box"));
+        Particles.setSide(sim, side);
+      }
+      return side;
+    },
+    onAdd: (k, n) => {
+      const before = Particles.counts(sim)[k];
+      if (!canAdd(k, Particles.counts(sim))) return;
+      Particles.add(sim, k, n);
+      markChange(`add-${k}`, before, before + n, (from, to) => `+${to - from} ${species[k].name}`);
+    },
+    onRemove: (k, n) => {
+      const before = Particles.counts(sim)[k];
+      Particles.remove(sim, k, n);
+      const after = Particles.counts(sim)[k];
+      markChange(`remove-${k}`, before, after, (from, to) => `−${from - to} ${species[k].name}`);
+    },
     onEnergy: (id) => {
       reaction = Reactions[id];
       Kinetics.setReaction(kin, reaction);
+      Charts.addMarker(history, sim.time, "energy", id);
     },
     onPauseToggle: () => (paused = !paused),
     onReset: () => {
@@ -130,9 +250,13 @@
       paused = false;
       speed = 1;
       ui.setControls(DEFAULTS);
+      showEnthalpies();
     },
     onSpeed: (x) => (speed = x),
   });
+
+  timeCanvas.addEventListener("mousemove", (e) => (hoverX = e.offsetX));
+  timeCanvas.addEventListener("mouseleave", () => (hoverX = null));
 
   // ---------- animation loop ----------
 
@@ -140,15 +264,17 @@
   function frame(now) {
     const dt = lastTime === null ? 0 : Math.min((now - lastTime) / 1000, MAX_FRAME_DT);
     lastTime = now;
-    if (!paused && dt > 0) Particles.step(sim, dt * speed);
-    draw();
-    ui.update(Particles.counts(sim));
+    if (!paused && dt > 0) {
+      Particles.step(sim, dt * speed);
+      updateRates(dt * speed);
+    }
+    drawEverything();
     requestAnimationFrame(frame);
   }
 
-  resizeCanvas();
-  window.addEventListener("resize", resizeCanvas);
-  draw(); // show the starting state straight away, before the first animation frame
-  ui.update(Particles.counts(sim));
+  resizeCanvases();
+  window.addEventListener("resize", resizeCanvases);
+  showEnthalpies();
+  drawEverything(); // show the starting state straight away, before the first animation frame
   requestAnimationFrame(frame);
 })();
