@@ -56,16 +56,15 @@ quadratic in the tests.
   keeps collision detection fast enough for ~200–600 particles.
 - Contacts are found by solving for the exact time of contact within each substep, so
   fast particles cannot pass through each other.
-- **Kept dilute**: collision radii are currently small (0.25–0.45 units, ≤ 2.6 % of the area
-  in the smallest box). Dots are *drawn* larger than their collision radius.
+- **Fairly dilute**: collision radii are 0.5–0.9 units. The default amounts cover 2.3 % of
+  the default box and ~10 % of the smallest. Dots are drawn ~2× their collision radius.
 - **Thermostat: thermal walls.** A particle hitting a wall leaves with a fresh velocity drawn
   from the wall temperature. This gives an exact 2D Maxwell–Boltzmann distribution, and the
   wall colour shows the temperature.
 - **Measured (M2):** the A–B collision rate matches 2D theory × the dense-gas contact factor
   g(σ) = (1 − 7η/16)/(1 − η)² (Henderson), where η is the area fraction. The agreement is
-  within 0.3 % from η = 0.15 % up to 9.3 % (the excess at 9.3 % is +16.4 %). So bigger,
-  more visible collision radii are possible if k_r includes the same g(σ) factor
-  (open question 1).
+  within 0.3 % from η = 0.15 % up to 9.3 % (the excess at 9.3 % is +16.4 %). `kinetics.js`
+  uses the mixture version of this factor (Jenkins–Mancini) in k_f, and hence in k_r.
 
 ### 3.3 Reactions: `kinetics.js`
 **Forward (A + B → C) happens on real collisions.** An A–B collision reacts if its
@@ -83,12 +82,25 @@ particle. This is like real unimolecular decay, and it guarantees detailed balan
 a C splits, A and B leave from its position with velocities chosen as the time-reverse of
 a reacting collision.
 
+**Activation energy and the surroundings (decided M3).** Ea = 5 kJ mol⁻¹ for both versions:
+about 26 % of A–B collisions react at 450 K, and equilibrium is reached in a few seconds.
+The energy an endothermic reaction takes in is supplied by the surroundings (the
+thermostatted walls), so Ea doesn't have to exceed ΔH. With a realistic Ea > ΔE0, only
+~1 in 10⁴ collisions would react. This is a deliberate simplification; it changes how
+*fast* equilibrium is reached, never where it lies.
+
+**Energy-tail depletion (measured M3).** Away from equilibrium the forward rate runs ~35 %
+below k_f. Reactions use up the fastest A–B pairs quicker than collisions replace them,
+which is a real effect in gas kinetics. At equilibrium, splits return energetic pairs and
+the measured forward rate matches k_f (and equals the reverse rate) within statistics.
+Only the approach to equilibrium is slower; the position is unaffected.
+
 **Energy and momentum bookkeeping**:
 - **Forming C:** C takes the pair's total momentum (centre-of-mass velocity). The relative
   kinetic energy plus the released bond energy goes to the heat bath (thermostat).
 - **Splitting C:** the energy comes from the bath.
-- **Exothermic flash:** a forming C could briefly flash warm, and an endothermic one cool.
-  This is a visual cue only.
+- **Reaction flashes:** each reaction shows an expanding ring. It is red where heat is
+  given out (the exothermic direction) and blue where heat is taken in.
 
 Time scale: Ea and the collision radii set how *fast* equilibrium is reached. That speed
 is tuned for viewing (a few seconds). The *position* of equilibrium doesn't depend on it.
@@ -185,23 +197,18 @@ equilibrium_sim/
 | M0 | Scaffold: git, uv, README, licence, GitHub repo | ✅ |
 | M1 | Thermo core: `reactions.js`, `thermo.js` + tests | ✅ Kc(T) matches 2D stat-mech and van 't Hoff checks; solver matches the closed form; Le Chatelier directions correct for both presets |
 | M2 | Particle box: motion, collisions, thermostat, box-size slider | ✅ Tests pass: energy and momentum conservation, no tunnelling, thermostat, 2D Maxwell–Boltzmann speeds, collision rate matches theory |
-| M3 | Reactions: collision-triggered forward, spontaneous reverse, add/remove buttons, exo/endo switch | Particle totals conserved exactly; measured A–B reaction rate matches k_f(T) |
+| M3 | Reactions: collision-triggered forward, spontaneous reverse, add/remove buttons, exo/endo switch | ✅ Totals and momentum conserved; at equilibrium forward rate = k_f = reverse rate; time-averaged ⟨C⟩ matches exact finite-N theory to ~1 % (both presets, T 300–600 K, smallest to largest box) |
 | M4 | Graphs, equilibrium bar, shift indicator, theory line | All displays live; markers at each user change |
 | M5 | Validation | Headless runs over a (T, area, preset, start) grid: time-averaged counts within statistical error of theory (JS, and independently in Python) |
 | M6 | Polish and ship | Plain-language note, accessibility and colour-blind pass, README screenshots, Pages live |
 
-## 8. Open questions (raised in M2)
+## 8. Open questions
 
-1. **Visual overlap vs ideal gas.** Dots are drawn ~5× their collision size, so they often
-   overlap without bouncing. Option: enlarge the collision radii toward the drawn size and
-   include Henderson's g(σ) in k_r, which keeps the equilibrium exact (validated above).
-2. **Slow endothermic forward reaction.** Requiring Ea > ΔE0 (≈ 27.5 kJ mol⁻¹) means only
-   ~1 in 10⁴ A–B collisions reacts at 450 K, so equilibrium would take minutes. Options:
-   - (a) energy for the endothermic step comes from the surroundings (walls), so Ea can be
-     low. This matches the GCSE wording "takes in energy from the surroundings", but
-     departs from the "Ea > ΔH" energy-profile picture;
-   - (b) keep a realistic Ea and accept slowness;
-   - (c) use a smaller ΔH for the endothermic preset (weaker temperature effect).
+1. **Small residual bias (found M3).** Across six fresh validation runs, the simulated ⟨C⟩
+   was above the exact theory in every case, by ~0.5 particles (~1 %; combined ≈ 4σ).
+   That is 10× smaller than the visible fluctuations, but it should be explained in M5.
+   Candidates: a freshly split A–B pair recombining (correlation not in mass-action
+   theory), the mixture contact factor, and wall clamping of products.
 
 ## 9. Decisions
 
@@ -210,3 +217,6 @@ equilibrium_sim/
   Haber was dropped: a real 3D substance can't be reproduced faithfully by 2D collisions.
 - Licence: **MIT**. Repo: **public** (`hamishmacgregor/equilibrium-sim`).
 - Node (dev-only) for JS tests; uv manages Python 3.12 + dev deps.
+- Particle sizes (M3): collision radii 2× the M2 values and dots drawn smaller, so dots are
+  drawn ~2× their collision size. Slight visual overlap is fine.
+- Endothermic energy comes from the surroundings, so Ea is low for both versions (M3).

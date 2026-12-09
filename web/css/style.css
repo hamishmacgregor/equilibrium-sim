@@ -65,3 +65,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
 .buttons { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .buttons label.speed { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; margin: 0; }
+
+fieldset.control { border: none; padding: 0; margin: 0 0 1.25rem; }
+fieldset.control label { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; margin: 0.2rem 0; }
+
+.flash-key { text-align: center; font-size: 0.85rem; color: var(--muted); margin: 0.4rem 0 0; }
+.ring { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid; vertical-align: -2px; margin-left: 0.8rem; }
+.ring.warm { border-color: #d9534f; }
+.ring.cool { border-color: #4a90d9; }

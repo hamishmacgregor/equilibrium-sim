@@ -6,7 +6,8 @@
   const ADD_STEP = 10; // particles added/removed per button press
 
   // handlers: { onTemperature(T), onBoxSide(side), onAdd(k, n), onRemove(k, n),
-  //             onPauseToggle() → isPaused, onReset(), onSpeed(x) }
+  //             onEnergy("exothermic"|"endothermic"), onPauseToggle() → isPaused,
+  //             onReset(), onSpeed(x) }
   function init(species, handlers) {
     const $ = (id) => document.getElementById(id);
 
@@ -51,6 +52,13 @@
     const boxSize = $("box-size");
     boxSize.addEventListener("input", () => handlers.onBoxSide(Number(boxSize.value)));
 
+    const energyRadios = document.querySelectorAll('input[name="energy"]');
+    energyRadios.forEach((radio) =>
+      radio.addEventListener("change", () => {
+        if (radio.checked) handlers.onEnergy(radio.value);
+      })
+    );
+
     const pause = $("pause");
     pause.addEventListener("click", () => {
       pause.textContent = handlers.onPauseToggle() ? "Play" : "Pause";
@@ -72,9 +80,10 @@
         });
       },
       // Put the controls back to given values (used by Reset).
-      setControls({ temperatureK, boxSide }) {
+      setControls({ temperatureK, boxSide, reaction }) {
         temperature.value = temperatureK;
         boxSize.value = boxSide;
+        energyRadios.forEach((radio) => (radio.checked = radio.value === reaction.id));
         $("speed").value = "1";
         showTemperature();
       },

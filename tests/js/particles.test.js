@@ -82,15 +82,16 @@ test("particles stay inside the box, including after shrinking it", () => {
   }
 });
 
-test("gas stays dilute in the smallest box with the default amounts", () => {
-  // 100 A + 100 B, or all of it converted to 100 C: ≤ 2.6 % of the area covered.
+test("gas stays fairly dilute in the smallest box with the default amounts", () => {
+  // 100 A + 100 B, or all of it converted to 100 C: ≤ 10.5 % of the area covered
+  // (the range over which the dense-gas contact factor is validated below).
   const sim = Particles.create({ species, side: 50, temperature: 450 });
   Particles.add(sim, A, 100);
   Particles.add(sim, B, 100);
-  assert.ok(Particles.areaFraction(sim) <= 0.026, `A+B: ${Particles.areaFraction(sim)}`);
+  assert.ok(Particles.areaFraction(sim) <= 0.105, `A+B: ${Particles.areaFraction(sim)}`);
   const simC = Particles.create({ species, side: 50, temperature: 450 });
   Particles.add(simC, 2, 100);
-  assert.ok(Particles.areaFraction(simC) <= 0.026, `C: ${Particles.areaFraction(simC)}`);
+  assert.ok(Particles.areaFraction(simC) <= 0.105, `C: ${Particles.areaFraction(simC)}`);
 });
 
 test("thermal walls bring the gas to the wall temperature", () => {
@@ -164,10 +165,14 @@ test("A–B collision rate and energy fraction match 2D collision theory", () =>
 
   const d = species[A].radius + species[B].radius;
   const vRel = Math.sqrt((Math.PI * kT) / (2 * mu));
-  const expected = (2 * d * vRel * 100 * 100 * duration) / (side * side);
+  // Dense-gas contact factor (Henderson, 2D): disks of finite size collide a little more
+  // often than an ideal gas would. eta = area fraction covered.
+  const eta = Particles.areaFraction(sim);
+  const g = (1 - (7 * eta) / 16) / (1 - eta) ** 2;
+  const expected = (g * 2 * d * vRel * 100 * 100 * duration) / (side * side);
   const rateRatio = abCollisions / expected;
   const fraction = abAboveE0 / abCollisions;
-  // Statistical error ≈ 1/√(~8000) ≈ 1.1 %; dense-gas correction at 0.6 % coverage ≈ +1 %.
-  assert.ok(Math.abs(rateRatio - 1) < 0.05, `collision rate ratio ${rateRatio.toFixed(3)} (${abCollisions} vs ${expected.toFixed(0)})`);
+  // Statistical error ≈ 1/√(~16 000) ≈ 0.8 %.
+  assert.ok(Math.abs(rateRatio - 1) < 0.03, `collision rate ratio ${rateRatio.toFixed(3)} (${abCollisions} vs ${expected.toFixed(0)})`);
   assert.ok(Math.abs(fraction - Math.exp(-1.5)) < 0.02, `fraction above E0 ${fraction.toFixed(4)} vs ${Math.exp(-1.5).toFixed(4)}`);
 });

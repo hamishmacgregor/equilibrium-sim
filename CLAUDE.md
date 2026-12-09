@@ -31,11 +31,14 @@ Full plan and milestones: [docs/PLAN.md](docs/PLAN.md).
    thermodynamics or kinetics must keep the validation tests passing.
 2. **Detailed balance.** The forward reaction happens on real A–B collisions with energy
    along the line of centres > Ea, whose analytic rate is
-   `k_f = 2d·√(πkT/2μ)·exp(−Ea/RT)`. Reverse is spontaneous decay of C at
-   `k_r = k_f / Kc(T)`. Never tune one without the other.
-3. **Stay dilute and thermostatted.** Collision radii stay small (area fraction ≲ 5 %) so
-   ideal-gas collision theory holds, and the thermostat keeps a 2D Maxwell–Boltzmann
-   distribution. Dots may be *drawn* larger than their collision radius.
+   `k_f = g_AB·2d·√(πkT/2μ)·exp(−Ea/RT)` (g_AB = dense-gas contact factor). Reverse is
+   spontaneous decay of C at `k_r = k_f / Kc(T)`, as the exact time-reverse of a reacting
+   collision. Never tune one without the other.
+3. **Fairly dilute and thermostatted.** Area fraction ≲ 10 %, where the contact factor in
+   `kinetics.js` is validated. Thermal walls keep a 2D Maxwell–Boltzmann distribution.
+   Dots are drawn ~2× their collision radius; a little visual overlap is accepted.
+   Energy released or needed by reactions is exchanged with the surroundings (walls), so
+   Ea need not exceed ΔH (deliberate, documented simplification).
 4. **Conserve what's conserved.** Mass (m_C = m_A + m_B) and momentum on every reaction.
    Reaction energy is exchanged with the heat bath.
 5. **Be honest about what is and isn't real.** The equilibrium *position* is exact for this

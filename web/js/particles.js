@@ -66,6 +66,9 @@
       // normalSpeed is the closing speed along the line of centres (> 0).
       // Do not add or remove particles inside the handler; queue changes for after step().
       collisionHandler: null,
+      // Optional hook called at the end of every substep with its length h. This is the safe
+      // place to add/remove particles (e.g. kinetics.js applying reactions).
+      afterSubstep: null,
       pairCollisions: 0,
       wallHits: 0,
     };
@@ -304,6 +307,7 @@
       else if (y[i] > side - r) wall(sim, i, "y", -1, 2 * (side - r) - y[i]);
     }
     sim.time += h;
+    if (sim.afterSubstep) sim.afterSubstep(h);
   }
 
   // Wall bounce for particle i on axis "x" or "y"; inward = +1 (low wall) or −1 (high wall).

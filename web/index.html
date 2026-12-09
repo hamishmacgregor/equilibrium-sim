@@ -16,6 +16,10 @@
     <section class="box-panel" aria-label="Reaction container">
       <canvas id="box" role="img" aria-label="Particles of A, B and C moving in a container"></canvas>
       <ul class="legend" id="legend"></ul>
+      <p class="flash-key">
+        <span class="ring warm"></span> heat given out
+        <span class="ring cool"></span> heat taken in
+      </p>
     </section>
 
     <aside class="controls" aria-label="Controls">
@@ -30,6 +34,12 @@
         <div class="range-ends"><span>small</span><span>large</span></div>
         <input type="range" id="box-size" min="50" max="200" step="1" value="100">
       </div>
+
+      <fieldset class="control" id="energy-choice">
+        <legend class="control-title">Forward reaction (A + B → C)</legend>
+        <label><input type="radio" name="energy" value="exothermic" checked> gives out heat (exothermic)</label>
+        <label><input type="radio" name="energy" value="endothermic"> takes in heat (endothermic)</label>
+      </fieldset>
 
       <div class="control">
         <span class="control-title">Particles</span>
@@ -58,6 +68,7 @@
   <script src="js/reactions.js"></script>
   <script src="js/thermo.js"></script>
   <script src="js/particles.js"></script>
+  <script src="js/kinetics.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

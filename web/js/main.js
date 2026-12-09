@@ -12,10 +12,14 @@
   const MAX_BOX_SIDE = 200; // the largest box fills the canvas
   const REFERENCE_CANVAS_PX = 600; // drawRadius values are for a canvas this wide
   const MAX_FRAME_DT = 1 / 30; // don't jump ahead after a pause in the browser (e.g. hidden tab)
+  const FLASH_DURATION = 0.4; // sim seconds a reaction flash stays visible
+  const WARM = [217, 83, 79]; // heat given out
+  const COOL = [74, 144, 217]; // heat taken in
 
-  const reaction = DEFAULTS.reaction;
-  const species = reaction.species;
+  let reaction = DEFAULTS.reaction;
+  const species = reaction.species; // same species in both versions
   let sim;
+  let kin;
   let paused = false;
   let speed = 1;
 
@@ -27,6 +31,8 @@
       seed: (Math.random() * 2 ** 32) >>> 0,
     });
     DEFAULTS.startCounts.forEach((n, k) => Particles.add(sim, k, n));
+    reaction = DEFAULTS.reaction;
+    kin = Kinetics.attach(sim, reaction);
   }
 
   // ---------- drawing ----------
@@ -49,6 +55,12 @@
     const warm = [217, 83, 79];
     const c = cool.map((v, i) => Math.round(v + f * (warm[i] - v)));
     return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+  }
+
+  // A reaction gives out heat if it is the exothermic direction:
+  // forward for the exothermic version, reverse for the endothermic one.
+  function givesOutHeat(eventType) {
+    return (eventType === "forward") === (reaction.forwardIs === "exothermic");
   }
 
   function draw() {
@@ -83,6 +95,21 @@
       }
       ctx.fill();
     }
+
+    // Reaction flashes: an expanding, fading ring where each reaction happened.
+    ctx.lineWidth = 2;
+    for (let e = kin.events.length - 1; e >= 0; e--) {
+      const ev = kin.events[e];
+      const age = sim.time - ev.time;
+      if (age > FLASH_DURATION) break; // events are in time order
+      if (age < 0) continue; // (from before a reset)
+      const f = age / FLASH_DURATION;
+      const [r, g, b] = givesOutHeat(ev.type) ? WARM : COOL;
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${1 - f})`;
+      ctx.beginPath();
+      ctx.arc(x0 + ev.x * pxPerUnit, y0 + (sim.side - ev.y) * pxPerUnit, (4 + 10 * f) * dotScale, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
   }
 
   // ---------- controls ----------
@@ -93,6 +120,10 @@
     onBoxSide: (side) => Particles.setSide(sim, side),
     onAdd: (k, n) => Particles.add(sim, k, n),
     onRemove: (k, n) => Particles.remove(sim, k, n),
+    onEnergy: (id) => {
+      reaction = Reactions[id];
+      Kinetics.setReaction(kin, reaction);
+    },
     onPauseToggle: () => (paused = !paused),
     onReset: () => {
       newSimulation();
