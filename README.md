@@ -1,13 +1,13 @@
 # Equilibrium Simulator
 
 An interactive particle simulation for learning about **reversible reactions and dynamic
-equilibrium** (GCSE level). Watch molecules of nitrogen, hydrogen and ammonia move,
-collide and react in the Haber process:
+equilibrium** (GCSE level). Watch particles of three gases move, collide and react:
 
-N₂ + 3H₂ ⇌ 2NH₃
+A + B ⇌ C
 
 Change the **temperature**, the **size of the container** and the **amount of each gas**,
-and see how the position of equilibrium shifts, just as Le Chatelier's principle predicts.
+and switch the forward reaction between **exothermic** and **endothermic**. Then see how
+the position of equilibrium shifts, just as Le Chatelier's principle predicts.
 
 > 🚧 Under construction. See [docs/PLAN.md](docs/PLAN.md).
 
@@ -20,14 +20,15 @@ No installation needed:
 
 ## How accurate is it?
 
-The equilibrium the simulation settles to uses real thermodynamic data for the Haber
-process, so the proportions of each gas are realistic for the chosen temperature and
-pressure. The *speed* at which equilibrium is reached is sped up so you can watch it happen.
+A, B and C are pretend gases living in a flat (2D) world. Within that world the simulation
+is exact: reactions happen when particles really collide with enough energy, and the
+equilibrium they settle to agrees with the laws of thermodynamics, which the tests check.
+The *speed* at which equilibrium is reached is chosen so you can watch it happen.
 
 ## For developers
 
 The app is plain HTML/CSS/JavaScript in `web/`. There is no build step. Python tooling
-(reference data and validation) is managed with [uv](https://docs.astral.sh/uv/):
+(independent validation) is managed with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync                                   # set up the dev environment

@@ -4,14 +4,18 @@ Guidance for Claude Code (and humans) working in this repository.
 
 ## What this is
 
-An educational web app: a 2D particle simulation of a reversible gas-phase reaction
-(starting with the Haber process, N2 + 3H2 ⇌ 2NH3) showing how temperature, volume
-(box size) and the amounts of each species shift the position of equilibrium.
+An educational web app: a 2D particle simulation of an idealised reversible gas reaction,
+**A + B ⇌ C**, showing how temperature, box size and the amounts of each species shift the
+position of equilibrium. An exothermic/endothermic switch flips the temperature effect.
+
+The reaction is deliberately a toy. The simulation and its theory both describe the same
+2D ideal gas, so collision-driven reactions give a quantitatively exact equilibrium. Don't
+reintroduce real substances (e.g. Haber): a 2D simulation can't reproduce their 3D thermodynamics.
 
 The audience is **GCSE** students and their teachers. The default UI uses plain language and
-shows no equations, K, Q, Kc/Kp or logarithms: just amounts, "% ammonia", pressure and
-"shifting left/right". The maths is still computed internally and will be revealed later by
-an "advanced" toggle, so keep it in the code but out of the default view.
+shows no equations, K, Q or logarithms: just numbers of particles, "% converted to C",
+pressure and "shifting left/right". The maths is still computed internally and will be
+revealed later by an "advanced" toggle, so keep it in the code but out of the default view.
 
 **Students and teachers must be able to run it with zero setup**
 (open a link, or double-click `index.html`). Nothing a student needs may depend on
@@ -21,18 +25,24 @@ Full plan and milestones: [docs/PLAN.md](docs/PLAN.md).
 
 ## Non-negotiable design rules
 
-1. **Quantitatively faithful thermodynamics.** The equilibrium the simulation settles to
-   must match the real equilibrium constant K(T) for the ideal-gas reaction, to within
-   the statistical fluctuation expected for the particle count. Any change that touches
+1. **Quantitatively faithful.** The equilibrium the simulation settles to must match
+   Kc(T) from `thermo.js` (exact 2D point-particle statistical mechanics), to within the
+   statistical fluctuation expected for the particle count. Any change that touches
    thermodynamics or kinetics must keep the validation tests passing.
-2. **Detailed balance.** Forward and reverse rate constants are always linked by
-   `k_f / k_r = Kc(T)`. Never tune one without the other.
-3. **Be honest about what is and isn't real.** Equilibrium *position* is real; the
-   *time scale* (how fast equilibrium is reached) is scaled for display. The UI and docs
-   must say so.
-4. **Simplicity over cleverness.** Plain HTML/CSS/JavaScript, no frameworks, no npm
+2. **Detailed balance.** The forward reaction happens on real A–B collisions with energy
+   along the line of centres > Ea, whose analytic rate is
+   `k_f = 2d·√(πkT/2μ)·exp(−Ea/RT)`. Reverse is spontaneous decay of C at
+   `k_r = k_f / Kc(T)`. Never tune one without the other.
+3. **Stay dilute and thermostatted.** Collision radii stay small (area fraction ≲ 5 %) so
+   ideal-gas collision theory holds, and the thermostat keeps a 2D Maxwell–Boltzmann
+   distribution. Dots may be *drawn* larger than their collision radius.
+4. **Conserve what's conserved.** Mass (m_C = m_A + m_B) and momentum on every reaction.
+   Reaction energy is exchanged with the heat bath.
+5. **Be honest about what is and isn't real.** The equilibrium *position* is exact for this
+   pretend 2D gas; the *time scale* is chosen for viewing. The UI and docs must say so.
+6. **Simplicity over cleverness.** Plain HTML/CSS/JavaScript, no frameworks, no npm
    runtime dependencies, no build step for the app. Charts are drawn on canvas by hand.
-5. **Physics core is separate from rendering.** `thermo.js`, `kinetics.js` and
+7. **Physics core is separate from rendering.** `thermo.js`, `kinetics.js` and
    `particles.js` must not touch the DOM, so they can be tested headless.
 
 ## Repository layout
@@ -42,15 +52,15 @@ web/                 The app. Deployable as-is (GitHub Pages serves this folder)
   index.html
   css/style.css
   js/
-    reactions.js     Reaction definitions: species, masses, colours, stoichiometry, thermo data
-    thermo.js        K(T), Kp↔Kc conversion, analytic equilibrium solver (theory line)
-    kinetics.js      Stochastic reaction events obeying detailed balance
+    reactions.js     A + B ⇌ C definitions (exo/endo presets): masses, radii, colours, ΔH, Ea
+    thermo.js        2D Kc(T), ΔU/ΔH, equilibrium solver (theory line)
+    kinetics.js      Collision-triggered forward, spontaneous reverse (detailed balance)
     particles.js     Particle motion, wall/particle collisions, thermostat, spatial grid
     charts.js        Canvas time-series + equilibrium indicator
     ui.js            Sliders, buttons, readouts
     main.js          Wiring + animation loop
 tests/js/            Headless JS tests (node --test). Dev-only.
-tools/               Python dev tooling (thermo reference data, validation, dev server)
+tools/               Python dev tooling (independent validation, plots)
 tests/py/            Python tests (pytest)
 docs/                Plan, physics notes, teacher notes
 ```
@@ -69,14 +79,15 @@ docs/                Plan, physics notes, teacher notes
   ```
 - Script load order in `index.html` matters (`reactions` → `thermo` → `kinetics` →
   `particles` → `charts` → `ui` → `main`).
-- SI units internally (K, Pa, m³, mol, J). Convert to bar / L / °C only for display.
+- Units: lengths and masses in sim units (default box 100 × 100), amounts as particle
+  counts, temperature in K, energies in J mol⁻¹ (use with R). See docs/PLAN.md §3.4.
 - Keep the code readable by a chemistry-literate non-programmer: name physical
-  quantities explicitly (`kForward`, `volumeLitres`), comment the physics, not the syntax.
+  quantities explicitly (`kForward`, `boxArea`), comment the physics, not the syntax.
 
 ## Python tooling (uv)
 
-Python is **dev-only**: it generates and checks reference thermodynamic data and runs
-validation. It is never needed to use the app.
+Python is **dev-only**: it runs an independent validation of the collision rates and
+equilibrium. It is never needed to use the app.
 
 - Managed with **uv**: `pyproject.toml`, `uv.lock`, `.python-version`, local `.venv/`.
 - Always use project commands: `uv add`, `uv sync`, `uv run ...`.
@@ -90,7 +101,7 @@ validation. It is never needed to use the app.
 uv sync                                  # create/update .venv from uv.lock
 uv run python -m http.server -d web 8000 # serve the app at http://localhost:8000
 open web/index.html                      # or simply double-click it
-uv run pytest                            # Python tests (thermo reference, validation)
+uv run pytest                            # Python tests (validation)
 node --test tests/js                     # JS physics tests (dev-only; needs Node)
 ```
 

@@ -2,139 +2,157 @@
 
 ## 1. Goal
 
-A browser app that shows a reversible ideal-gas reaction as moving, colliding, reacting
-dots, and lets a student change **temperature**, **volume** and **amount of each species**
-to see Le Chatelier's principle happen. The position of equilibrium it settles to must be
-**quantitatively correct** for the real reaction.
+A browser app that shows a reversible gas reaction as moving, colliding, reacting dots,
+and lets a GCSE student change **temperature**, **box size** and the **amount of each
+substance** to see Le Chatelier's principle happen. The equilibrium the simulation settles
+to must agree **quantitatively** with theory for the system being simulated.
 
-First reaction: **Haber process**, N2(g) + 3H2(g) ⇌ 2NH3(g),
-ΔH° = −91.8 kJ mol⁻¹, ΔS° = −198.1 J K⁻¹ mol⁻¹, Δn(gas) = −2.
+## 2. The reaction: an idealised A + B ⇌ C
 
-Sanity check with these values (1:3 feed, mole % NH3 at equilibrium, constant-ΔH approximation):
+All three species are ideal gases, shown as single dots. Using a toy reaction rather than a
+real one means the simulation and its theory describe the *same* world, a 2D ideal gas.
+That lets the forward reaction come from real collisions and still give exactly the right
+equilibrium.
 
-| T / K | 1 bar | 10 bar | 50 bar | 200 bar | 400 bar |
-|------:|------:|-------:|-------:|--------:|--------:|
-| 400   | 51 %  | 81 %   | 91 %   | 95 %    | 97 %    |
-| 500   | 11 %  | 43 %   | 68 %   | 83 %    | 87 %    |
-| 700   | 1 %   | 5 %    | 19 %   | 41 %    | 52 %    |
-| 900   | 0 %   | 1 %    | 5 %    | 15 %    | 23 %    |
+- **Δn = −1** (two particles become one), so squeezing the box shifts equilibrium right.
+- **Exothermic / endothermic toggle**: ΔH = −20 or +20 kJ mol⁻¹ at 450 K. Students see
+  the temperature effect reverse direction.
+- Masses A = 1, B = 3, C = 4 (C = A + B, so mass and momentum are conserved on reacting).
+  Different masses give visibly different speeds.
+- Both versions give the same equilibrium at 450 K (≈ 50 % conversion in the default box),
+  then diverge in opposite directions with temperature.
 
-Real thermodynamics already gives dramatic, visible shifts across sensible slider ranges,
-so no "made-up" constants are needed for the equilibrium.
+Equilibrium % of A converted to C (start 100 A + 100 B; box area in sim units, default 10 000):
 
-## 2. The core modelling decision
+| | T / K | area 2 500 | area 10 000 | area 40 000 |
+|---|------:|-----:|-----:|-----:|
+| Exothermic  | 300 | 88 % | 78 % | 61 % |
+|             | 450 | 70 % | 50 % | 27 % |
+|             | 600 | 54 % | 31 % | 12 % |
+| Endothermic | 300 | 20 % | 7 %  | 2 %  |
+|             | 450 | 70 % | 50 % | 27 % |
+|             | 600 | 85 % | 72 % | 53 % |
 
-**Problem.** In a literal particle simulation, reactions happen only when particles
-collide. That fails here for two reasons:
-- N2 + 3H2 needs a four-body collision, which essentially never happens. (The real
-  mechanism goes through many surface steps on an iron catalyst.)
-- Even for simple reactions, the equilibrium constant that emerges from a 2D toy collision
-  model belongs to the 2D toy, not to real 3D NH3. It would be qualitatively right but
-  quantitatively wrong.
+Every slider produces a large, visible shift.
 
-**Approach (hybrid). Particles show the motion; stochastic chemistry sets the numbers.**
+## 3. Physics model
 
-| Layer | What it does | Faithful to reality? |
-|---|---|---|
-| Particle motion | Dots move ballistically, bounce elastically off walls and each other. Speed ∝ √(T/m) with real masses (H2 = 2, NH3 = 17, N2 = 28). | Yes, qualitatively (Maxwell–Boltzmann speeds, mass ratios) |
-| Reaction events | Forward/reverse events fired stochastically (Gillespie algorithm) using mass-action rates built from concentrations c = n/V. | Yes. This sets the equilibrium. |
-| Thermodynamics | k_f / k_r = Kc(T), with Kc derived from the real K(T). | Yes, quantitatively |
-| Kinetics / time | k_r(T) = A·exp(−Ea/RT), with A chosen so equilibrium is reached in a few seconds on screen. | **No.** Time is scaled, and the UI says so. |
+### 3.1 Thermodynamics (exact for 2D point particles): `thermo.js` ✅
+Each species is a structureless point particle in 2D, so its translational partition
+function per unit area is ∝ T. Statistical mechanics then gives
 
-To make events *look* collision-driven: when a forward event is due, the code waits for the
-next N2–H2 collision on screen, grabs the two nearest other H2, and merges the four dots
-into two NH3 at that spot, conserving momentum, with a brief flash. A reverse event
-picks an NH3 that is colliding (or the nearest pair) and splits it back.
+  Kc(T) = KcRef · (T/TRef)^Δn · exp[−(ΔE0/R)(1/T − 1/TRef)]
 
-Why this is right for teaching:
-- The equilibrium position is exact for the ideal-gas model, within counting noise.
-- **Dynamic equilibrium is visible.** Forward and reverse events keep happening at equal
-  rates, and the counts fluctuate around the theory line. Both are worth pointing out.
-- Volume enters only through concentration (c = n/V), so the pressure effect comes out
-  correctly from Δn = −2 with no special-casing.
-- Temperature changes both K(T) (via ΔH) and particle speed, which matches the two ideas
-  students tend to mix up.
+where ΔE0 is the energy change at 0 K (the bond-energy difference). Each 2D particle
+carries kT of kinetic energy, so ΔU = ΔE0 + Δn·RT and ΔH = ΔE0 + 2Δn·RT. Concentrations
+are particles per unit area, and Kc has units of area.
 
-### Units and scale
-- Each dot represents a fixed amount n₀ (mol). The box slider sets a *real* volume V (L).
-  The box's on-screen area scales with V. Partial pressure is p_i = N_i·n₀·RT / V.
-- n₀ and the V range are chosen so that ~100–500 dots cover roughly 1–400 bar.
-- Displayed readouts: T (K and °C), V (L), total P (bar), mole fractions, Q, K.
+The **theory line** solves Qc(ξ) = Kc(T) for the current particle totals, box area and
+temperature, by bisection on the reaction extent ξ. It is checked against the closed-form
+quadratic in the tests.
 
-### Thermostat
-The box is held at the slider temperature (isothermal). This matters because the
-exothermic reaction would otherwise heat an isolated box. Velocities are gently rescaled
-toward the target T. A later option could show the adiabatic case.
+### 3.2 Particle motion: `particles.js`
+- Ballistic motion, elastic collisions with walls and between particles. A uniform grid
+  keeps collision detection fast enough for ~200–600 particles.
+- **Kept dilute**: collision radii are small (0.5–0.9 units) so that particles cover
+  under ~5 % of the box area. Otherwise collision rates drift from ideal-gas theory.
+  Dots are *drawn* larger than their collision radius so they are easy to see.
+- **Thermostat**: the box is held at the slider temperature. Gently rescaling velocities
+  toward the target T keeps the speed distribution correct for that temperature
+  (Maxwell–Boltzmann), even while reactions remove fast pairs.
 
-### Theory line
-`thermo.js` solves for the equilibrium extent ξ given the current atom totals, V and T.
-This is a 1D monotone root-find (bisection) on Q(ξ) = Kc(T). The app shows this
-prediction as a dashed line and ghost markers, so students can watch the simulation
-approach it. It also acts as a built-in correctness check on every run.
+### 3.3 Reactions: `kinetics.js`
+**Forward (A + B → C) happens on real collisions.** An A–B collision reacts if its
+kinetic energy along the line of centres exceeds Ea. In 2D the rate constant is exact
+and analytic:
 
-### Thermodynamic data
-- v1: constant ΔH°, ΔS° (van 't Hoff). Accurate to a few % in K over 400–900 K.
-- v1.1: temperature-dependent ΔH(T), ΔS(T) from NIST Shomate heat-capacity coefficients,
-  generated by a Python tool and checked against literature Kp values.
+  k_f(T) = 2d · √(πkT / 2μ) · exp(−Ea/RT)
 
-## 3. Features (v1)
+where d = r_A + r_B and μ is the reduced mass. 2d·√(πkT/2μ) is the 2D collision rate,
+and exp(−Ea/RT) is exactly the fraction of collisions with enough energy along the line
+of centres (the same result as in 3D).
 
-1. **Reaction box.** Canvas showing ~100–500 coloured dots with a legend
-   (N2 blue, H2 white/grey, NH3 green, final colours checked for colour-blind safety).
-   Reacting dots flash.
+**Reverse (C → A + B) is spontaneous decay** at rate k_r(T) = k_f(T) / Kc(T) per C
+particle. This is like real unimolecular decay, and it guarantees detailed balance. When
+a C splits, A and B leave from its position with velocities chosen as the time-reverse of
+a reacting collision.
+
+**Energy and momentum bookkeeping**:
+- **Forming C:** C takes the pair's total momentum (centre-of-mass velocity). The relative
+  kinetic energy plus the released bond energy goes to the heat bath (thermostat).
+- **Splitting C:** the energy comes from the bath.
+- **Exothermic flash:** a forming C could briefly flash warm, and an endothermic one cool.
+  This is a visual cue only.
+
+Time scale: Ea and the collision radii set how *fast* equilibrium is reached. That speed
+is tuned for viewing (a few seconds). The *position* of equilibrium doesn't depend on it.
+
+### 3.4 Simulation units
+- Lengths are in sim units; the default box is 100 × 100. Masses are in sim units.
+  Temperatures are real kelvin.
+- Energies are in J mol⁻¹, divided by R to use with T.
+- A single constant (to be defined in M2) converts kT/m into (sim length / sim time)².
+  It sets how fast dots move on screen and is chosen for readability.
+
+### 3.5 Finite-size effects
+With ~100–300 particles, counts fluctuate around the theory line by roughly √N. That is a
+feature: it shows that equilibrium is **dynamic**. The theory line is the mean-field
+(continuous) equilibrium. Time-averaged simulation counts should match it to within
+statistical error, plus a small finite-N correction for small boxes.
+
+## 4. Features (v1, GCSE: no maths in the default view)
+
+1. **Reaction box.** Canvas showing coloured dots for A, B and C, with a legend. Reacting
+   collisions flash.
 2. **Controls.**
-   - Temperature slider (300–1000 K).
-   - Volume slider (box visibly shrinks and grows).
-   - Add / remove buttons for each species (±10 dots).
+   - Temperature slider (300–600 K, shown in °C as well).
+   - Box size slider: the box visibly shrinks and grows. Area ranges from 2 500 to 40 000.
+   - Add / remove buttons for A, B and C (±10 particles).
+   - Exothermic / endothermic switch.
    - Pause / reset / speed.
-3. **Graphs (GCSE-friendly, no equations).**
-   - Line graph of the number of each molecule over time. A vertical marker shows each
+3. **Graphs.**
+   - **Line graph** of the number of A, B and C over time. A vertical marker shows each
      time the user changed something, and a dashed line shows where equilibrium will end up.
-   - **Position-of-equilibrium bar:** a stacked bar of current composition (% of each gas),
-     with markers at the predicted equilibrium mix.
-   - **"Which way is it shifting?" indicator:** a left/right arrow labelled
-     "more products forming" / "more reactants forming" / "at equilibrium".
-   - Readouts: % ammonia, temperature (°C), pressure, and forward and reverse reaction
-     counts, so students see that these become equal at equilibrium.
-4. **Honesty panel.** A short "What's real, what's simplified" note in plain language:
-   the equilibrium mix is realistic, time is sped up, each dot stands for many molecules,
-   there's no catalyst surface, and the gases are treated as ideal.
+   - **Position-of-equilibrium bar:** a stacked bar of the current mix, with markers at
+     the predicted equilibrium mix.
+   - **"Which way is it shifting?" indicator:** "more C forming", "more A and B forming" or
+     "at equilibrium".
+   - Readouts: % converted to C, temperature, relative pressure, and forward and reverse
+     reaction counts, so students see the two rates become equal at equilibrium.
+4. **"What's real, what's simplified" note** in plain language: the equilibrium follows
+   real physical laws for this pretend gas; time is sped up; the world is flat (2D).
 
 ### Advanced mode (hidden in v1, toggle later)
-Q vs K gauge (log scale), Kp/Kc values, partial pressures, rate constants. These are
-computed internally from day one so the toggle only needs to expose them.
+- Kc, Qc, a Q-vs-K gauge (log scale), ΔH and Ea values.
+- Rate constants, and measured vs predicted collision rates.
 
-### Later (not v1)
-- Catalyst slider: lowers Ea for both directions equally, so equilibrium is reached
-  faster but the position doesn't move. A classic teaching point.
-- More reactions:
-  - N2O4 ⇌ 2NO2: the classic brown-gas colour demo.
-  - H2 + I2 ⇌ 2HI: Δn = 0, so volume has no effect. A good contrast with Haber.
-  - A generic A + B ⇌ C with ΔH and ΔS sliders.
-- Constant-pressure mode (piston) as well as constant volume.
+All of these are computed internally from the start, so the toggle only exposes them.
+
+### Later
+- Insulated-box mode: no thermostat, so an exothermic reaction visibly heats the box.
+- Catalyst slider: lowers Ea in both directions, so equilibrium is reached faster but the
+  position doesn't move.
+- A ⇌ B (Δn = 0) preset: changing the box size has no effect, a good contrast.
 - Teacher notes / worksheet in `docs/`.
 
-## 4. Technology and repository structure
+## 5. Technology and repository structure
 
-- **App:** plain HTML + CSS + JavaScript, classic `<script>` files (no ES modules, no
-  framework, no build). This works from `file://` (double-click), from a zip file and from
-  GitHub Pages. Charts are hand-drawn on canvas, so the app has no dependencies and works offline.
-- **JS tests:** `node --test` (Node's built-in runner, no npm packages). Node is a
-  dev-only tool; students never need it.
-- **Python (uv):** dev-only tooling:
-  - `tools/thermo_reference.py`: Shomate → K(T) table, checked against literature.
-  - `tools/validate.py`: an independent NumPy Gillespie run that compares long-time
-    averages with the analytic equilibrium over a grid of (T, V, feed).
-  - `pytest` for the above.
+- **App:** plain HTML + CSS + JavaScript, using classic `<script>` files (no ES modules, no
+  framework, no build step). It works from `file://` (double-click), from a zip file and from
+  GitHub Pages. Charts are hand-drawn on canvas, so there are no dependencies and it works
+  offline.
+- **JS tests:** `node --test` (Node's built-in runner; no npm packages). Node is dev-only.
+- **Python (uv), dev-only:** `tools/validate.py` runs an independent NumPy check of the
+  2D collision rate and equilibrium, and makes validation plots. pytest runs the Python tests.
 
 ```
 equilibrium_sim/
 ├── CLAUDE.md
-├── README.md            How to open it, screenshots, physics summary
-├── LICENSE              MIT (suggested)
+├── README.md
+├── LICENSE              MIT
 ├── .gitignore
-├── .python-version      e.g. 3.12 (uv-managed)
-├── pyproject.toml       dev deps: numpy, pytest (+ matplotlib for validation plots)
+├── .python-version      3.12 (uv-managed)
+├── pyproject.toml       dev deps: numpy, pytest, matplotlib
 ├── uv.lock
 ├── web/                 ← the whole app; GitHub Pages serves this
 │   ├── index.html
@@ -142,34 +160,34 @@ equilibrium_sim/
 │   └── js/{reactions,thermo,kinetics,particles,charts,ui,main}.js
 ├── tests/
 │   ├── js/              thermo.test.js, kinetics.test.js, equilibrium.test.js
-│   └── py/              test_thermo_reference.py, test_validate.py
-├── tools/               thermo_reference.py, validate.py
+│   └── py/
+├── tools/               validate.py
 └── docs/                PLAN.md, physics.md, teacher-notes.md
 ```
 
-## 5. Distribution ("runs on someone else's computer with no setup")
+## 6. Distribution
 
-1. **Primary: GitHub Pages.** A link like `hamishmacgregor.github.io/equilibrium-sim`
-   opens in any browser, on any device, with nothing to install. (Free Pages
-   needs a public repo.)
-2. **Offline:** download the `web/` folder as a zip (attached to a GitHub Release) and
-   double-click `index.html`. This works because the app uses classic scripts.
-3. Local for now: `open web/index.html`. Pages can be switched on whenever you're ready.
+1. **Primary: GitHub Pages** at `hamishmacgregor.github.io/equilibrium-sim`. It runs in
+   any browser, with nothing to install.
+2. **Offline:** a zip of `web/` (attached to a GitHub Release); double-click `index.html`.
+3. For now: `open web/index.html`.
 
-## 6. Milestones
+## 7. Milestones
 
 | # | Milestone | Done when |
 |---|---|---|
-| M0 | Scaffold: git, uv project, `.gitignore`, README, GitHub repo | `uv sync` works; first commit pushed ✅ (local) |
-| M1 | Thermo core: `reactions.js`, `thermo.js` + tests | K(T) matches hand-calculated values; the equilibrium solver reproduces the table in §1 |
-| M2 | Particle box: motion, collisions, thermostat, volume slider | ~500 dots at 60 fps; measured mean KE matches T |
-| M3 | Reactions: Gillespie events, visual merge/split, add/remove buttons | Atom counts conserved exactly; events visibly happen on collisions |
-| M4 | Graphs and equilibrium indicator, theory overlay | All four displays live; markers at each user change |
-| M5 | Validation | Headless runs over a (T, V, feed) grid: time-averaged composition within statistical error of theory (JS and independent Python) |
-| M6 | Polish and ship | Honesty panel, accessibility pass, README with screenshots, Pages live |
+| M0 | Scaffold: git, uv, README, licence, GitHub repo | ✅ |
+| M1 | Thermo core: `reactions.js`, `thermo.js` + tests | ✅ Kc(T) matches 2D stat-mech and van 't Hoff checks; solver matches the closed form; Le Chatelier directions correct for both presets |
+| M2 | Particle box: motion, collisions, thermostat, box-size slider | ~500 dots at 60 fps; measured mean KE = kT per particle; speed distribution matches 2D Maxwell–Boltzmann |
+| M3 | Reactions: collision-triggered forward, spontaneous reverse, add/remove buttons, exo/endo switch | Particle totals conserved exactly; measured A–B reaction rate matches k_f(T) |
+| M4 | Graphs, equilibrium bar, shift indicator, theory line | All displays live; markers at each user change |
+| M5 | Validation | Headless runs over a (T, area, preset, start) grid: time-averaged counts within statistical error of theory (JS, and independently in Python) |
+| M6 | Polish and ship | Plain-language note, accessibility and colour-blind pass, README screenshots, Pages live |
 
-## 7. Decisions
+## 8. Decisions
 
 - Audience: **GCSE**. No maths in the default UI; an advanced toggle comes later.
+- Reaction: **toy A + B ⇌ C** in 2D, collision-driven forward and spontaneous reverse.
+  Haber was dropped: a real 3D substance can't be reproduced faithfully by 2D collisions.
 - Licence: **MIT**. Repo: **public** (`hamishmacgregor/equilibrium-sim`).
-- Node installed (dev-only) for `node --test`; uv manages Python 3.12 + dev deps.
+- Node (dev-only) for JS tests; uv manages Python 3.12 + dev deps.
