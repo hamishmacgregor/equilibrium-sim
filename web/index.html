@@ -22,76 +22,77 @@
       </p>
     </section>
 
-    <aside class="panel controls" aria-label="Controls">
-      <div class="control">
-        <label for="temperature">Temperature</label>
-        <input type="range" id="temperature" min="300" max="600" step="5" value="450">
-        <output id="temperature-out" for="temperature"></output>
+    <section class="panel workbench" aria-label="Controls and graphs">
+      <div class="controls" aria-label="Controls">
+        <div class="control">
+          <label for="temperature">Temperature</label>
+          <input type="range" id="temperature" min="300" max="600" step="5" value="450">
+          <output id="temperature-out" for="temperature"></output>
+        </div>
+
+        <div class="control">
+          <label for="box-size">Container size</label>
+          <div class="range-ends"><span>small</span><span>large</span></div>
+          <input type="range" id="box-size" min="50" max="200" step="1" value="100">
+          <p class="hint" id="box-hint" hidden>The container is as full as it can get.</p>
+        </div>
+
+        <fieldset class="control" id="energy-choice">
+          <legend class="control-title">Forward reaction (A + B → C)</legend>
+          <label><input type="radio" name="energy" value="exothermic" checked>
+            <span>gives out heat (exothermic)<br><span class="dh" id="dh-exothermic"></span></span></label>
+          <label><input type="radio" name="energy" value="endothermic">
+            <span>takes in heat (endothermic)<br><span class="dh" id="dh-endothermic"></span></span></label>
+        </fieldset>
+
+        <div class="control">
+          <span class="control-title">Particles</span>
+          <table class="species-table" id="species-table">
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="control buttons">
+          <button type="button" id="pause">Pause</button>
+          <button type="button" id="reset">Reset</button>
+          <label class="speed">Speed
+            <select id="speed">
+              <option value="0.25">¼×</option>
+              <option value="0.5">½×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+        </div>
       </div>
 
-      <div class="control">
-        <label for="box-size">Container size</label>
-        <div class="range-ends"><span>small</span><span>large</span></div>
-        <input type="range" id="box-size" min="50" max="200" step="1" value="100">
-        <p class="hint" id="box-hint" hidden>The container is as full as it can get.</p>
-      </div>
+      <div class="charts" aria-label="Graphs">
+        <div class="chart-block">
+          <h2>Number of particles</h2>
+          <ul class="chart-legend" id="chart-legend"></ul>
+          <canvas id="time-chart" role="img" aria-label="Line graph of the number of A, B and C particles over time, with the predicted equilibrium amounts dashed"></canvas>
+          <details class="numbers">
+            <summary>Show as numbers</summary>
+            <table>
+              <thead><tr><th scope="col">Particle</th><th scope="col">Now</th><th scope="col">At equilibrium (predicted)</th></tr></thead>
+              <tbody id="numbers-body"></tbody>
+            </table>
+          </details>
+        </div>
 
-      <fieldset class="control" id="energy-choice">
-        <legend class="control-title">Forward reaction (A + B → C)</legend>
-        <label><input type="radio" name="energy" value="exothermic" checked>
-          <span>gives out heat (exothermic)<br><span class="dh" id="dh-exothermic"></span></span></label>
-        <label><input type="radio" name="energy" value="endothermic">
-          <span>takes in heat (endothermic)<br><span class="dh" id="dh-endothermic"></span></span></label>
-      </fieldset>
+        <div class="chart-block">
+          <h2>Position of equilibrium</h2>
+          <canvas id="position-bar" role="img" aria-label="Bar split into reactants and products, showing the share of particles that are each"></canvas>
+        </div>
 
-      <div class="control">
-        <span class="control-title">Particles</span>
-        <table class="species-table" id="species-table">
-          <tbody></tbody>
-        </table>
+        <div class="chart-block">
+          <h2>Forward and reverse reactions</h2>
+          <canvas id="rate-bar" role="img" aria-label="Forward and reverse reaction rates on a shared scale"></canvas>
+          <canvas id="rate-series" role="img" aria-label="Line graph of the forward and reverse reaction rates over time"></canvas>
+        </div>
       </div>
-
-      <div class="control buttons">
-        <button type="button" id="pause">Pause</button>
-        <button type="button" id="reset">Reset</button>
-        <label class="speed">Speed
-          <select id="speed">
-            <option value="0.25">¼×</option>
-            <option value="0.5">½×</option>
-            <option value="1" selected>1×</option>
-            <option value="2">2×</option>
-          </select>
-        </label>
-      </div>
-    </aside>
+    </section>
   </main>
-
-  <section class="graphs" aria-label="Graphs">
-    <div class="panel chart-panel">
-      <h2>Number of particles</h2>
-      <ul class="chart-legend" id="chart-legend"></ul>
-      <canvas id="time-chart" role="img" aria-label="Line graph of the number of A, B and C particles over time, with the predicted equilibrium amounts dashed"></canvas>
-      <details class="numbers">
-        <summary>Show as numbers</summary>
-        <table>
-          <thead><tr><th scope="col">Particle</th><th scope="col">Now</th><th scope="col">At equilibrium (predicted)</th></tr></thead>
-          <tbody id="numbers-body"></tbody>
-        </table>
-      </details>
-    </div>
-
-    <div class="side-charts">
-      <div class="panel">
-        <h2>Position of equilibrium</h2>
-        <canvas id="position-bar" role="img" aria-label="Where the mixture is now compared with where equilibrium lies"></canvas>
-      </div>
-      <div class="panel">
-        <h2>Forward and reverse reactions</h2>
-        <canvas id="rate-bar" role="img" aria-label="Forward and reverse reaction rates on a shared scale"></canvas>
-        <p class="status" id="shift-status" aria-live="polite"></p>
-      </div>
-    </div>
-  </section>
 
   <!-- Classic scripts (not modules) so the page also works when opened straight from disk.
        Order matters: physics first, then interface. -->

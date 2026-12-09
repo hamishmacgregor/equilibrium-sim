@@ -3,8 +3,9 @@
 //
 //   History           rolling record of counts and the predicted equilibrium over time
 //   drawTimeSeries    number of each particle over time, with the prediction dashed
-//   drawPositionBar   where the mixture is now vs where equilibrium lies
+//   drawPositionBar   reactants vs products now, with the predicted equilibrium marked
 //   drawRateBar       forward and reverse reaction rates on one shared scale
+//   drawRateSeries    short moving graph of the two rates
 (function (root) {
   "use strict";
 
@@ -12,6 +13,7 @@
   const MUTED = "#5b636b";
   const GRID = "#e6e8eb";
   const MARKER = "#9aa0a6";
+  const RATE_REVERSE = "#8a9199"; // reverse rate: lighter than forward (ink), always labelled
   const FONT = "12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
   const SMALL_FONT = "11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
@@ -22,11 +24,12 @@
     return { windowSeconds, sampleEvery, samples: [], markers: [], lastSampleTime: -Infinity };
   }
 
-  // Record a sample if it's time. counts and predicted are arrays per species.
-  function record(history, time, counts, predicted) {
+  // Record a sample if it's time. counts and predicted are arrays per species;
+  // rates is [forward, reverse] (reactions per second).
+  function record(history, time, counts, predicted, rates = [0, 0]) {
     if (time - history.lastSampleTime < history.sampleEvery) return;
     history.lastSampleTime = time;
-    history.samples.push({ time, counts: counts.slice(), predicted: predicted.slice() });
+    history.samples.push({ time, counts: counts.slice(), predicted: predicted.slice(), rates: rates.slice() });
     const cutoff = time - history.windowSeconds - 1;
     while (history.samples.length && history.samples[0].time < cutoff) history.samples.shift();
     while (history.markers.length && history.markers[0].time < cutoff) history.markers.shift();
@@ -222,98 +225,213 @@
 
   // ---------- position of equilibrium ----------
 
-  // position, predicted: 0 (all A and B) … 1 (as much C as possible).
-  function drawPositionBar(ctx, width, height, position, predicted) {
+  // One bar split into reactants (left: A then B) and products (right: C), each segment as
+  // wide as its share of all particles. A dashed tick marks where the reactant/product
+  // boundary will sit at equilibrium (predicted).
+  function drawPositionBar(ctx, width, height, counts, predicted, species) {
     ctx.clearRect(0, 0, width, height);
-    const left = 16;
-    const right = width - 16;
-    const y = height / 2;
-    const xOf = (p) => left + p * (right - left);
+    const left = 2;
+    const right = width - 2;
+    const barTop = 22;
+    const barH = 20;
+    const total = counts.reduce((a, b) => a + b, 0);
+    const reactantIdx = species.map((s, k) => k).filter((k) => species[k].nu < 0);
+    const productIdx = species.map((s, k) => k).filter((k) => species[k].nu > 0);
+    const share = (idx, arr) => {
+      const t = arr.reduce((a, b) => a + b, 0);
+      return t > 0 ? idx.reduce((a, k) => a + arr[k], 0) / t : 0;
+    };
 
-    // Track
-    ctx.fillStyle = GRID;
-    roundRect(ctx, left, y - 4, right - left, 8, 4);
-    ctx.fill();
-
+    // Group labels with their percentages
+    const reactantShare = share(reactantIdx, counts);
+    const productShare = share(productIdx, counts);
+    const names = (idx) => idx.map((k) => species[k].name).join(" + ");
     ctx.font = FONT;
-    ctx.fillStyle = MUTED;
-    ctx.textBaseline = "top";
+    ctx.fillStyle = INK;
+    ctx.textBaseline = "bottom";
     ctx.textAlign = "left";
-    ctx.fillText("mostly A + B", left, y + 30);
+    ctx.fillText(`reactants (${names(reactantIdx)})  ${Math.round(100 * reactantShare)}%`, left, barTop - 5);
     ctx.textAlign = "right";
-    ctx.fillText("mostly C", right, y + 30);
+    ctx.fillText(`products (${names(productIdx)})  ${Math.round(100 * productShare)}%`, right, barTop - 5);
 
-    // Predicted equilibrium: hollow ring above the track, labelled
-    const xe = xOf(predicted);
+    if (total === 0) {
+      ctx.fillStyle = GRID;
+      roundRect(ctx, left, barTop, right - left, barH, 4);
+      ctx.fill();
+      return;
+    }
+
+    // Segments in order: reactants then products, 2px surface gap between them
+    const order = [...reactantIdx, ...productIdx].filter((k) => counts[k] > 0);
+    const gap = 2;
+    const usable = right - left - gap * (order.length - 1);
+    let x = left;
+    order.forEach((k, i) => {
+      const w = (counts[k] / total) * usable;
+      ctx.fillStyle = species[k].colour;
+      const rLeft = i === 0 ? 4 : 0;
+      const rRight = i === order.length - 1 ? 4 : 0;
+      segment(ctx, x, barTop, w, barH, rLeft, rRight);
+      ctx.fill();
+      x += w + gap;
+    });
+
+    // Predicted equilibrium boundary
+    const xe = left + share(reactantIdx, predicted) * (right - left);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(xe, y - 14);
-    ctx.lineTo(xe, y + 9);
+    ctx.moveTo(xe, barTop - 3);
+    ctx.lineTo(xe, barTop + barH + 4);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.font = SMALL_FONT;
     ctx.fillStyle = MUTED;
-    ctx.textAlign = clampAlign(xe, left, right);
-    ctx.textBaseline = "bottom";
-    ctx.fillText("equilibrium", xe, y - 16);
-
-    // Now: filled dot with a surface ring
-    const xn = xOf(position);
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(xn, y, 7, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = INK;
     ctx.textBaseline = "top";
-    ctx.textAlign = clampAlign(xn, left, right);
-    ctx.fillText("now", xn, y + 11);
+    ctx.textAlign = clampAlign(xe, left, right);
+    ctx.fillText("equilibrium", xe, barTop + barH + 6);
+  }
+
+  // Rectangle with independently rounded left and right ends.
+  function segment(ctx, x, y, w, h, rLeft, rRight) {
+    rLeft = Math.min(rLeft, w / 2);
+    rRight = Math.min(rRight, w / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rLeft, y);
+    ctx.lineTo(x + w - rRight, y);
+    ctx.arcTo(x + w, y, x + w, y + rRight, rRight);
+    ctx.lineTo(x + w, y + h - rRight);
+    ctx.arcTo(x + w, y + h, x + w - rRight, y + h, rRight);
+    ctx.lineTo(x + rLeft, y + h);
+    ctx.arcTo(x, y + h, x, y + h - rLeft, rLeft);
+    ctx.lineTo(x, y + rLeft);
+    ctx.arcTo(x, y, x + rLeft, y, rLeft);
+    ctx.closePath();
   }
 
   // ---------- forward and reverse rates ----------
 
-  // One track, shared scale: forward marker above (pointing down), reverse below (pointing up).
+  // Top of the rate scale for a given rate: small, frequent steps (5s up to 50, 10s up to
+  // 100, 25s up to 250, then 50s), with ~25 % headroom.
+  function rateScaleFor(rate) {
+    const target = Math.max(5, rate * 1.25);
+    const step = target <= 50 ? 5 : target <= 100 ? 10 : target <= 250 ? 25 : 50;
+    return Math.ceil(target / step) * step;
+  }
+
+  // Tick spacing giving ~4–5 ticks up to scaleMax.
+  function rateTicks(scaleMax) {
+    const step = niceCeil(scaleMax / 5);
+    const ticks = [];
+    for (let v = 0; v <= scaleMax + 1e-9; v += step) ticks.push(v);
+    return ticks;
+  }
+
+  // One track, shared linear scale: forward marker above (pointing down), reverse below
+  // (pointing up). Numbers appear only on the scale.
   function drawRateBar(ctx, width, height, forwardRate, reverseRate, scaleMax) {
     ctx.clearRect(0, 0, width, height);
     const left = 16;
     const right = width - 16;
-    const y = height / 2 - 4;
+    const y = 36; // track centre: forward label above, reverse label + scale below
     const xOf = (r) => left + Math.min(1, Math.max(0, r / scaleMax)) * (right - left);
 
     ctx.fillStyle = GRID;
     roundRect(ctx, left, y - 4, right - left, 8, 4);
     ctx.fill();
 
-    // Scale ticks: 0, half, max (reactions per second)
     ctx.font = SMALL_FONT;
     ctx.fillStyle = MUTED;
     ctx.textBaseline = "top";
-    for (const v of [0, scaleMax / 2, scaleMax]) {
+    for (const v of rateTicks(scaleMax)) {
       const x = xOf(v);
       hairline(ctx, x, y + 5, x, y + 9, MARKER);
-      ctx.textAlign = v === 0 ? "left" : v === scaleMax ? "right" : "center";
-      ctx.fillText(String(Math.round(v * 10) / 10), x, y + 34);
+      ctx.textAlign = v === 0 ? "left" : x > right - 12 ? "right" : "center";
+      ctx.fillText(String(v), x, y + 30);
     }
     ctx.textAlign = "center";
-    ctx.fillText("reactions per second", (left + right) / 2, y + 48);
+    ctx.fillText("reactions per second", (left + right) / 2, y + 44);
 
     // Forward (A + B → C): triangle above, pointing down at the track
-    triangle(ctx, xOf(forwardRate), y - 6, -1, INK);
     ctx.font = FONT;
+    triangle(ctx, xOf(forwardRate), y - 6, -1, INK);
     ctx.fillStyle = INK;
     ctx.textBaseline = "bottom";
     ctx.textAlign = clampAlign(xOf(forwardRate), left, right);
-    ctx.fillText(`forward ${forwardRate.toFixed(1)}`, xOf(forwardRate), y - 20);
+    ctx.fillText("forward", xOf(forwardRate), y - 20);
 
     // Reverse (C → A + B): triangle below, pointing up at the track
     triangle(ctx, xOf(reverseRate), y + 6, +1, MUTED);
     ctx.fillStyle = MUTED;
     ctx.textBaseline = "top";
     ctx.textAlign = clampAlign(xOf(reverseRate), left, right);
-    ctx.fillText(`reverse ${reverseRate.toFixed(1)}`, xOf(reverseRate), y + 20);
+    ctx.fillText("reverse", xOf(reverseRate), y + 18);
+  }
+
+  // Short moving graph of the two rates, on the same time axis (and the same left/right
+  // padding) as the particle graph, and the same scale as the rate bar.
+  function drawRateSeries(ctx, width, height, history, now, scaleMax) {
+    ctx.clearRect(0, 0, width, height);
+    const pad = { left: 40, right: 64, top: 6, bottom: 18 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const tMax = now;
+    const tMin = tMax - history.windowSeconds;
+    const xOf = (t) => pad.left + ((t - tMin) / (tMax - tMin)) * plotW;
+    const yOf = (v) => pad.top + plotH - (Math.min(v, scaleMax) / scaleMax) * plotH;
+    const samples = history.samples.filter((s) => s.time >= tMin);
+
+    ctx.font = SMALL_FONT;
+    ctx.fillStyle = MUTED;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    const ticks = rateTicks(scaleMax);
+    for (const v of [0, ticks[ticks.length - 1]]) {
+      hairline(ctx, pad.left, yOf(v), pad.left + plotW, yOf(v), v === 0 ? MARKER : GRID);
+      ctx.fillText(String(v), pad.left - 6, yOf(v));
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let t = Math.ceil(tMin / 5) * 5; t <= tMax; t += 5) {
+      if (t >= 0) ctx.fillText(String(t), xOf(t), pad.top + plotH + 4);
+    }
+    if (samples.length < 2) return;
+
+    const series = [
+      { name: "forward", colour: INK, i: 0 },
+      { name: "reverse", colour: RATE_REVERSE, i: 1 },
+    ];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top - 2, plotW, plotH + 4);
+    ctx.clip();
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const { colour, i } of series) {
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      samples.forEach((s, n) => (n === 0 ? ctx.moveTo(xOf(s.time), yOf(s.rates[i])) : ctx.lineTo(xOf(s.time), yOf(s.rates[i]))));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // End labels
+    const last = samples[samples.length - 1];
+    const labels = spreadLabels(
+      series.map((s) => ({ ...s, y: yOf(last.rates[s.i]) })),
+      13,
+      pad.top + 4,
+      pad.top + plotH
+    );
+    ctx.font = SMALL_FONT;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const l of labels) {
+      ctx.fillStyle = l.colour;
+      ctx.fillText(l.name, pad.left + plotW + 8, l.y);
+    }
   }
 
   // Tip at (x, tipY); direction −1 = pointing down (body above), +1 = pointing up (body below).
@@ -345,6 +463,6 @@
     ctx.closePath();
   }
 
-  root.Charts = { createHistory, record, addMarker, niceCeil, drawTimeSeries, drawPositionBar, drawRateBar };
+  root.Charts = { createHistory, record, addMarker, niceCeil, rateScaleFor, drawTimeSeries, drawPositionBar, drawRateBar, drawRateSeries };
   if (typeof module !== "undefined") module.exports = root.Charts;
 })(globalThis);

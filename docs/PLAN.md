@@ -131,19 +131,25 @@ statistical error, plus a small finite-N correction for small boxes.
 3. **Graphs (M4).**
    - **Line graph** of the number of A, B and C over the last 30 s. "Now" is at the right
      edge, and each line is labelled at its end. Dashed lines show the predicted equilibrium
-     amounts, stepping when conditions change. Each user change gets a labelled marker
-     ("heated to 277 °C", "smaller box", "+10 A", "endothermic"). Hovering shows the values
+     amounts, stepping when conditions change. Labelled markers for user changes
+     ("heated to 277 °C", "smaller box", "+10 A") exist but are switched off for now
+     (`SHOW_CHANGE_MARKERS` in main.js). Hovering shows the values
      at that moment. A "Show as numbers" table is the accessible twin.
-   - **Position-of-equilibrium bar:** "mostly A + B" … "mostly C". A dot shows where the
-     mixture is now and a dashed tick shows the predicted equilibrium. Position =
-     N_C / (N_C + N_limiting reactant).
-   - **Forward/reverse rate bar:** one track on a shared, auto-ranging scale, with the
-     forward rate marked above and the reverse rate below (reactions per second, averaged
-     over ~3 s). The markers meet at equilibrium.
-   - **Status line:** "Forward reaction faster: more C forming", "Reverse reaction faster:
-     more A and B forming", or "Rates equal: dynamic equilibrium". It is judged by the gap
-     between N_C and the prediction against the normal random spread (2σ), so it doesn't
-     flicker. This replaces the separate shift indicator.
+   - **Position-of-equilibrium bar:** a single bar split into reactants (A, then B) and
+     products (C). Each segment is as wide as its share of all particles, with labels
+     "reactants (A + B) 73%" and "products (C) 27%". A dashed tick marks where the
+     reactant/product boundary will be at equilibrium (predicted).
+   - **Forward/reverse rate bar:** one track on a linear scale, with "forward" marked above
+     and "reverse" below; numbers appear only on the scale. The markers meet at equilibrium.
+     The scale is dynamic but moves in small steps (5s up to 50, then 10s, 25s, 50s). It is
+     set by the largest rate visible in the last 30 s, shrinks only when clearly too big,
+     and glides to each new size. Rates are smoothed in two stages (~3 s average, then
+     ~1.5 s easing), so the markers glide rather than jump.
+   - **Rate graph:** a short moving graph of the forward (dark) and reverse (grey) rates on
+     the same scale. It shares the particle graph's time axis and left/right padding, so
+     the two line up.
+   - No status text: the rate markers and the position bar carry the message (removed
+     at the user's request).
    - The exothermic/endothermic choice shows ΔH (kJ/mol) at the current temperature.
    - Add 10 / Remove 10 buttons grey out at the limits: ≤ 300 of each species and ≤ 12 % of
      the area covered. The container can't be squeezed past the area limit.
@@ -162,6 +168,12 @@ All of these are computed internally from the start, so the toggle only exposes 
   position doesn't move.
 - A ⇌ B (Δn = 0) preset: changing the box size has no effect, a good contrast.
 - Teacher notes / worksheet in `docs/`.
+
+### Layout
+Everything fits on one laptop screen (designed for ~1440 × 800 px, e.g. a MacBook Air)
+with no scrolling. The container is on the left, sized to the screen height. On the right,
+one panel holds the controls column and the three graphs stacked beside it. Narrow screens
+stack everything.
 
 ## 5. Technology and repository structure
 

@@ -113,9 +113,6 @@
           setText(numberCells[k][1], String(Math.round(predicted[k])));
         });
       },
-      setStatus(text) {
-        setText($("shift-status"), text);
-      },
       // Put the controls back to given values (used by Reset).
       setControls({ temperatureK, boxSide, reaction }) {
         temperature.value = temperatureK;

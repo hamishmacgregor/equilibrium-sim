@@ -19,7 +19,12 @@
   const REFERENCE_CANVAS_PX = 600; // drawRadius values are for a canvas this wide
   const MAX_FRAME_DT = 1 / 30; // don't jump ahead after a pause in the browser (e.g. hidden tab)
   const FLASH_DURATION = 0.4; // sim seconds a reaction flash stays visible
-  const RATE_SMOOTHING = 3; // sim seconds: reaction rates are averaged over roughly this long
+  // Reaction rates are smoothed in two stages: an average over ~3 s of reactions, then a
+  // further ~1.5 s easing so the markers glide instead of stepping at every reaction.
+  const RATE_AVERAGING = 3; // sim seconds
+  const RATE_EASING = 1.5; // sim seconds
+  const SCALE_EASING = 0.8; // sim seconds: the rate scale glides to each new size
+  const SHOW_CHANGE_MARKERS = false; // label user changes on the particle graph (off for now)
   const WARM = [217, 83, 79]; // heat given out
   const COOL = [74, 144, 217]; // heat taken in
 
@@ -28,7 +33,7 @@
   let sim;
   let kin;
   let history;
-  let rates; // smoothed { forward, reverse, scaleMax, lastForward, lastReverse }
+  let rates; // { forward, reverse } shown; { avgForward, avgReverse } first stage; last counts
   let paused = false;
   let speed = 1;
   let hoverX = null;
@@ -44,7 +49,7 @@
     reaction = DEFAULTS.reaction;
     kin = Kinetics.attach(sim, reaction);
     history = Charts.createHistory({ windowSeconds: 30, sampleEvery: 0.1 });
-    rates = { forward: 0, reverse: 0, scaleMax: 5, lastForward: 0, lastReverse: 0 };
+    rates = { forward: 0, reverse: 0, avgForward: 0, avgReverse: 0, lastForward: 0, lastReverse: 0, scale: 10, targetScale: 10 };
   }
 
   // ---------- limits ----------
@@ -68,39 +73,34 @@
     return Thermo.equilibriumCounts(reaction, counts, sim.side * sim.side, sim.temperature).counts;
   }
 
-  // Position of equilibrium, 0 = all A and B, 1 = as much C as the limiting reactant allows.
-  function position([a, b, c]) {
-    const denominator = c + Math.min(a, b);
-    return denominator > 0 ? c / denominator : 0;
-  }
-
-  // Plain-language direction, judged against the size of normal random fluctuations
-  // (at equilibrium, N_C wobbles by σ where 1/σ² ≈ 1/N_A + 1/N_B + 1/N_C).
-  function shiftStatus(counts, predicted) {
-    const inv = predicted.reduce((s, n) => s + (n > 0.5 ? 1 / n : 0), 0);
-    const sigma = inv > 0 ? 1 / Math.sqrt(inv) : 1;
-    const gap = counts[2] - predicted[2];
-    const threshold = Math.max(1.5, 2 * sigma);
-    if (gap < -threshold) return "Forward reaction faster: more C forming";
-    if (gap > threshold) return "Reverse reaction faster: more A and B forming";
-    return "Rates equal: dynamic equilibrium";
-  }
-
-  // Exponentially weighted rate estimates (reactions per sim second).
+  // Smoothed rate estimates (reactions per sim second).
   function updateRates(dt) {
-    const decay = Math.exp(-dt / RATE_SMOOTHING);
-    rates.forward = rates.forward * decay + (kin.forwardCount - rates.lastForward) / RATE_SMOOTHING;
-    rates.reverse = rates.reverse * decay + (kin.reverseCount - rates.lastReverse) / RATE_SMOOTHING;
+    // Stage 1: exponentially weighted average of reaction counts
+    const decay = Math.exp(-dt / RATE_AVERAGING);
+    rates.avgForward = rates.avgForward * decay + (kin.forwardCount - rates.lastForward) / RATE_AVERAGING;
+    rates.avgReverse = rates.avgReverse * decay + (kin.reverseCount - rates.lastReverse) / RATE_AVERAGING;
     rates.lastForward = kin.forwardCount;
     rates.lastReverse = kin.reverseCount;
-    const target = Charts.niceCeil(1.3 * Math.max(rates.forward, rates.reverse, 1));
-    if (target > rates.scaleMax || target < rates.scaleMax / 2) rates.scaleMax = target;
+    // Stage 2: ease the displayed value toward the average
+    const ease = 1 - Math.exp(-dt / RATE_EASING);
+    rates.forward += (rates.avgForward - rates.forward) * ease;
+    rates.reverse += (rates.avgReverse - rates.reverse) * ease;
+
+    // Scale: big enough for every rate visible in the graph's time window. It grows at once
+    // when needed, shrinks only when clearly too big, and glides to each new size.
+    let peak = Math.max(rates.forward, rates.reverse);
+    const tMin = sim.time - history.windowSeconds;
+    for (const smp of history.samples) if (smp.time >= tMin) peak = Math.max(peak, smp.rates[0], smp.rates[1]);
+    const target = Charts.rateScaleFor(peak);
+    if (target > rates.targetScale || target < 0.85 * rates.targetScale) rates.targetScale = target;
+    rates.scale += (rates.targetScale - rates.scale) * (1 - Math.exp(-dt / SCALE_EASING));
   }
 
   // ---------- markers for user changes ----------
 
   let markerBase = null; // { kind, value, lastTime }: value before the current change began
   function markChange(kind, before, after, label) {
+    if (!SHOW_CHANGE_MARKERS) return;
     if (!markerBase || markerBase.kind !== kind || sim.time - markerBase.lastTime > 1) {
       markerBase = { kind, value: before };
     }
@@ -110,10 +110,10 @@
 
   // ---------- drawing ----------
 
-  const canvases = ["box", "time-chart", "position-bar", "rate-bar"].map((id) => document.getElementById(id));
-  const [boxCanvas, timeCanvas, positionCanvas, rateCanvas] = canvases;
+  const canvases = ["box", "time-chart", "position-bar", "rate-bar", "rate-series"].map((id) => document.getElementById(id));
+  const [boxCanvas, timeCanvas, positionCanvas, rateCanvas, rateSeriesCanvas] = canvases;
   const contexts = canvases.map((c) => c.getContext("2d"));
-  const [ctx, timeCtx, positionCtx, rateCtx] = contexts;
+  const [ctx, timeCtx, positionCtx, rateCtx, rateSeriesCtx] = contexts;
 
   function resizeCanvases() {
     const dpr = window.devicePixelRatio || 1;
@@ -187,19 +187,19 @@
   function drawEverything() {
     const counts = Particles.counts(sim);
     const predicted = predictedCounts(counts);
-    Charts.record(history, sim.time, counts, predicted);
+    Charts.record(history, sim.time, counts, predicted, [rates.forward, rates.reverse]);
 
     drawBox();
     Charts.drawTimeSeries(timeCtx, timeCanvas.clientWidth, timeCanvas.clientHeight, history, species, sim.time, hoverX);
-    Charts.drawPositionBar(positionCtx, positionCanvas.clientWidth, positionCanvas.clientHeight, position(counts), position(predicted));
-    Charts.drawRateBar(rateCtx, rateCanvas.clientWidth, rateCanvas.clientHeight, rates.forward, rates.reverse, rates.scaleMax);
+    Charts.drawPositionBar(positionCtx, positionCanvas.clientWidth, positionCanvas.clientHeight, counts, predicted, species);
+    Charts.drawRateBar(rateCtx, rateCanvas.clientWidth, rateCanvas.clientHeight, rates.forward, rates.reverse, rates.scale);
+    Charts.drawRateSeries(rateSeriesCtx, rateSeriesCanvas.clientWidth, rateSeriesCanvas.clientHeight, history, sim.time, rates.scale);
 
     ui.setButtons(
       species.map((_, k) => canAdd(k, counts)),
       counts.map((c) => c > 0)
     );
     ui.setNumbers(counts, predicted);
-    ui.setStatus(shiftStatus(counts, predicted));
   }
 
   function showEnthalpies() {
@@ -242,7 +242,7 @@
     onEnergy: (id) => {
       reaction = Reactions[id];
       Kinetics.setReaction(kin, reaction);
-      Charts.addMarker(history, sim.time, "energy", id);
+      if (SHOW_CHANGE_MARKERS) Charts.addMarker(history, sim.time, "energy", id);
     },
     onPauseToggle: () => (paused = !paused),
     onReset: () => {
