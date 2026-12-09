@@ -1,0 +1,18 @@
+[project]
+name = "equilibrium-sim"
+version = "0.1.0"
+description = "Dev tooling for a browser-based particle simulation of chemical equilibrium (the app itself lives in web/)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/py"]
