@@ -145,6 +145,9 @@ statistical error, plus a small finite-N correction for small boxes.
      set by the largest rate visible in the last 30 s, shrinks only when clearly too big,
      and glides to each new size. Rates are smoothed in two stages (~3 s average, then
      ~1.5 s easing), so the markers glide rather than jump.
+     A dashed tick marks the **expected rate at equilibrium**: k_f·N_A·N_B/area at the
+     predicted equilibrium counts, which equals k_r·N_C there. It is shown on the bar only,
+     not on the rate graph, and is included when sizing the scale.
    - **Rate graph:** a short moving graph of the forward (dark) and reverse (grey) rates on
      the same scale. It shares the particle graph's time axis and left/right padding, so
      the two line up.

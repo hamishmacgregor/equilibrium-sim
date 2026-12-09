@@ -49,7 +49,7 @@
     reaction = DEFAULTS.reaction;
     kin = Kinetics.attach(sim, reaction);
     history = Charts.createHistory({ windowSeconds: 30, sampleEvery: 0.1 });
-    rates = { forward: 0, reverse: 0, avgForward: 0, avgReverse: 0, lastForward: 0, lastReverse: 0, scale: 10, targetScale: 10 };
+    rates = { forward: 0, reverse: 0, avgForward: 0, avgReverse: 0, lastForward: 0, lastReverse: 0, scale: 10, targetScale: 10, expected: null };
   }
 
   // ---------- limits ----------
@@ -88,7 +88,7 @@
 
     // Scale: big enough for every rate visible in the graph's time window. It grows at once
     // when needed, shrinks only when clearly too big, and glides to each new size.
-    let peak = Math.max(rates.forward, rates.reverse);
+    let peak = Math.max(rates.forward, rates.reverse, rates.expected ?? 0);
     const tMin = sim.time - history.windowSeconds;
     for (const smp of history.samples) if (smp.time >= tMin) peak = Math.max(peak, smp.rates[0], smp.rates[1]);
     const target = Charts.rateScaleFor(peak);
@@ -192,7 +192,9 @@
     drawBox();
     Charts.drawTimeSeries(timeCtx, timeCanvas.clientWidth, timeCanvas.clientHeight, history, species, sim.time, hoverX);
     Charts.drawPositionBar(positionCtx, positionCanvas.clientWidth, positionCanvas.clientHeight, counts, predicted, species);
-    Charts.drawRateBar(rateCtx, rateCanvas.clientWidth, rateCanvas.clientHeight, rates.forward, rates.reverse, rates.scale);
+    // Expected rate at equilibrium: forward = reverse = k_f·N_A·N_B/area at the predicted counts.
+    rates.expected = (Kinetics.forwardRateConstant(kin) * predicted[0] * predicted[1]) / (sim.side * sim.side);
+    Charts.drawRateBar(rateCtx, rateCanvas.clientWidth, rateCanvas.clientHeight, rates.forward, rates.reverse, rates.scale, rates.expected);
     Charts.drawRateSeries(rateSeriesCtx, rateSeriesCanvas.clientWidth, rateSeriesCanvas.clientHeight, history, sim.time, rates.scale);
 
     ui.setButtons(

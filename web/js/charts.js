@@ -329,8 +329,9 @@
   }
 
   // One track, shared linear scale: forward marker above (pointing down), reverse below
-  // (pointing up). Numbers appear only on the scale.
-  function drawRateBar(ctx, width, height, forwardRate, reverseRate, scaleMax) {
+  // (pointing up). Numbers appear only on the scale. expectedRate (optional) is the rate
+  // both should settle at once equilibrium is reached, shown as a dashed tick.
+  function drawRateBar(ctx, width, height, forwardRate, reverseRate, scaleMax, expectedRate = null) {
     ctx.clearRect(0, 0, width, height);
     const left = 16;
     const right = width - 16;
@@ -350,8 +351,23 @@
       ctx.textAlign = v === 0 ? "left" : x > right - 12 ? "right" : "center";
       ctx.fillText(String(v), x, y + 30);
     }
-    ctx.textAlign = "center";
-    ctx.fillText("reactions per second", (left + right) / 2, y + 44);
+    // Caption, plus a key for the dashed "expected at equilibrium" tick
+    const caption = "reactions per second";
+    const key = "expected at equilibrium";
+    const keyGap = 26;
+    const capW = ctx.measureText(caption).width;
+    const keyW = ctx.measureText(key).width;
+    const startX = (left + right) / 2 - (capW + keyGap + keyW) / 2;
+    ctx.textAlign = "left";
+    ctx.fillText(caption, startX, y + 44);
+    if (expectedRate != null) {
+      const gx = startX + capW + keyGap / 2 + 2;
+      dashedTick(ctx, gx, y + 43, y + 55);
+      ctx.fillStyle = MUTED;
+      ctx.fillText(key, startX + capW + keyGap, y + 44);
+      // The tick itself, across the track
+      dashedTick(ctx, xOf(expectedRate), y - 9, y + 9);
+    }
 
     // Forward (A + B → C): triangle above, pointing down at the track
     ctx.font = FONT;
@@ -432,6 +448,17 @@
       ctx.fillStyle = l.colour;
       ctx.fillText(l.name, pad.left + plotW + 8, l.y);
     }
+  }
+
+  function dashedTick(ctx, x, y1, y2) {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, y1);
+    ctx.lineTo(x, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // Tip at (x, tipY); direction −1 = pointing down (body above), +1 = pointing up (body below).
